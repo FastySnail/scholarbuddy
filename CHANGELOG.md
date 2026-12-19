@@ -3,6 +3,7 @@
 ## December 2026
 
 **New**
+- **Apple-style polish** (following the apple-design skill): buttons react on press, the Settings dialog grows out of its button and back, a frosted header with a soft scroll edge, gentler reduced-motion fades, support for reduced transparency and high contrast, text that scales with the phone's text-size setting, size-aware letter spacing, form problems shown under the field instead of in a pop-up, a small vibration on phones when you win, and "Home" renamed to "Overview".
 - **Nicer controls, inspired by 21st.dev** (rebuilt in plain JavaScript, no React): the college picker works like a proper combobox, toasts stack and offer **Undo** for removing, deleting, "Add all" and erasing everything, Home shows a ring of how much of college is covered with numbers that count up, and marking a scholarship **Won!** throws confetti.
 - **Pick any US college:** about 5,800 colleges from the Department of Education's IPEDS directory, with direct links to each one's financial aid page and net price calculator. Rebuilt every September by a GitHub Action.
 - Starter packs for 9 more colleges: University of Missouri, Missouri S&T, Missouri State, University of Kansas, Kansas State, Iowa State, University of Arkansas, Ohio State and Arizona State.
@@ -14,6 +15,7 @@
 - **Monthly link check:** a GitHub Action tests every official link and opens an issue when something breaks or the data is a year old.
 
 **Fixed**
+- The Settings dialog had no accessible name for screen readers.
 - Look-alike names pulled in the wrong college pack (North Central Missouri College got UCM's, Ohio State beauty schools got Ohio State's). Packs now match by official college id when you pick from the list.
 - A blank graduation year marked every scholarship as missed.
 - "Add all matches" added scholarships hidden by the current filter or search.

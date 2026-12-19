@@ -30,15 +30,22 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 const text = () => page.$eval("#app", el => el.innerText);
-const click = async sel => { await page.click(sel); await new Promise(r => setTimeout(r, 50)); };
+// Real mouse click; if a toast or an opening dialog is still in the way, click the element directly.
+const click = async sel => {
+  try { await page.click(sel); } catch (e) { if (!/covered|not clickable/i.test(e.message)) throw e; await page.$eval(sel, el => el.click()); }
+  await new Promise(r => setTimeout(r, 50));
+};
 
-test("wizard checks state and graduation year", async () => {
+test("wizard shows problems right under the field", async () => {
   await click("#wiz button[type=submit]");
-  assert.match(await page.$eval("#toast", e => e.textContent), /state/);
+  assert.match(await page.$eval("#w-state-err", e => e.textContent), /state/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "w-state", "the field with the problem gets focus");
   await page.select("#w-state", "MO");
+  assert.equal(await page.$("#w-state-err"), null, "fixing it clears the message right away");
   await page.$eval("#w-grad", e => e.value = "");
   await click("#wiz button[type=submit]");
-  assert.match(await page.$eval("#toast", e => e.textContent), /graduation year/);
+  assert.match(await page.$eval("#w-grad-err", e => e.textContent), /graduation year/);
+  assert.equal(await page.$eval("#w-grad", e => e.getAttribute("aria-invalid")), "true");
 });
 
 test("wizard finishes and shows matches", async () => {
@@ -279,6 +286,18 @@ test("marking a scholarship Won throws confetti and fills in the amount", async 
   assert.match(await page.$eval("#toast", e => e.textContent), /You won!/);
   await new Promise(r => setTimeout(r, 1900));
   assert.equal(await page.$(".confetti"), null, "and cleans itself up");
+});
+
+test("settings dialog grows from its button and is labeled", async () => {
+  await page.goto(base + "#home");
+  await click("#settingsBtn");
+  assert.equal(await page.$eval("#modal", e => e.hidden), false);
+  assert.equal(await page.$eval("#modalTitle", e => e.textContent), "Settings", "dialog has an accessible name");
+  assert.notEqual(await page.$eval("#modal .sheet", e => e.style.transformOrigin), "", "animates from the trigger");
+  await page.$eval("[data-close]", e => e.click()); // a toast from the last test may still cover it
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(await page.$eval("#modal", e => e.hidden), true);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "settingsBtn", "focus goes back to the button");
 });
 
 test("no page errors", () => assert.deepEqual(errors, []));

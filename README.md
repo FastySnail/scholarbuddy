@@ -50,6 +50,14 @@ Offline support lives in `sw.js`. It refreshes cached files in the background, s
 
 **How reminders work:** with no server, ScholarBuddy can't push messages. When reminders are on, it checks your list each day you open the app, and installed copies in Chrome or Edge also check once a day in the background. For reminders that always fire, use "Add to my calendar".
 
+**Design rules we follow** (from Apple's interface guidelines, via the [apple-design](https://github.com/emilkowalski/skills/tree/main/skills/apple-design) skill):
+- Buttons react the moment they're pressed (`:active`), with no tap delay.
+- Things leave the way they came: the Settings dialog grows out of its button and shrinks back into it, and toasts rise and sink at the bottom. Every animation is a CSS transition, so it can reverse mid-way.
+- The header is a translucent layer with content scrolling under it, and a soft edge appears only while scrolling. It turns solid when the device asks for reduced transparency or more contrast.
+- Reduced motion swaps slides and scaling for short fades, so changes stay visible.
+- Text sizes are in `rem` so the phone's text-size setting scales everything. Big headings get tighter letter spacing, small labels slightly looser.
+- Problems show right under the field that needs fixing, and the field gets focus. Mistakes can be undone instead of asking "are you sure?".
+
 The browser test uses your installed Chrome. If it lives somewhere unusual, set `CHROME_PATH`. Every push and pull request runs the same tests on GitHub Actions.
 
 ---

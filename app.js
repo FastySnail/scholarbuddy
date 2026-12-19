@@ -212,6 +212,21 @@ function renderWelcome() {
       ${S.profile || step ? "" : `<p class="mute small">Moving from another device? <button class="linkbtn" id="w-import">Load a backup file</button></p>`}
     </div></div>`;
 }
+// Problems show right under the field (and the field gets focus), not in a pop-up.
+function fieldError(id, msg) {
+  const el = $("#" + id); if (!el) return;
+  let note = $("#" + id + "-err");
+  if (!msg) { el.removeAttribute("aria-invalid"); if (note) note.remove(); return; }
+  if (!note) { note = document.createElement("span"); note.id = id + "-err"; note.className = "err"; el.after(note); }
+  note.textContent = msg; el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", note.id);
+}
+function checkStep0(only) {
+  const bad = [];
+  if (!only || only === "w-state") { const ok = !!$("#w-state").value; fieldError("w-state", ok ? "" : "Pick your state so we can find state aid."); if (!ok) bad.push("w-state"); }
+  if (!only || only === "w-grad") { const ok = /^(19|20)\d\d$/.test($("#w-grad").value.trim()); fieldError("w-grad", ok ? "" : "Type your graduation year, like 2027."); if (!ok) bad.push("w-grad"); }
+  if (bad.length && !only) $("#" + bad[0]).focus();
+  return !bad.length;
+}
 function grab() {
   const v = id => { const el = $("#" + id); return el ? el.value.trim() : null; };
   if (step === 0) Object.assign(draft, { name: v("w-name"), level: v("w-level"), grad: v("w-grad"), state: v("w-state"), place: v("w-place") });
@@ -222,8 +237,7 @@ function grab() {
 app.addEventListener("submit", e => {
   if (e.target.id === "wiz") {
     e.preventDefault(); grab();
-    if (step === 0 && !draft.state) return toast("Pick your state so we can find state aid.");
-    if (step === 0 && !/^(19|20)\d\d$/.test(draft.grad)) return toast("Type your high school graduation year, like 2027.");
+    if (step === 0 && !checkStep0()) return;
     if (step < 2) { step++; renderWelcome(); window.scrollTo(0, 0); return; }
     const first = !S.profile;
     S.profile = draft; draft = null; step = 0; save();
@@ -747,9 +761,37 @@ function appCard() {
 }
 
 // ---------- settings + backup ----------
-let lastFocus = null;
-function openModal(html) { lastFocus = document.activeElement; $("#modalBody").innerHTML = html; $("#modal").hidden = false; const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus(); }
-function closeModal() { if ($("#modal").hidden) return; $("#modal").hidden = true; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
+// The dialog grows out of the button that opened it and shrinks back into it on close
+// (same path in and out). It's a CSS transition, so reopening mid-close just reverses
+// from wherever it is, and a closing dialog never blocks taps.
+let lastFocus = null, lastTrigger = null, modalOpen = false;
+document.addEventListener("pointerdown", e => { lastTrigger = e.target.closest("button, a, label"); }, true);
+function aimSheet(from) {
+  const sheet = $("#modal .sheet"), r = from && document.contains(from) && from.getBoundingClientRect();
+  if (!r) { sheet.style.transformOrigin = ""; return; }
+  sheet.style.transformOrigin = `${r.left + r.width / 2 - sheet.offsetLeft}px ${r.top + r.height / 2 - sheet.offsetTop}px`;
+}
+function openModal(html) {
+  const m = $("#modal");
+  $("#modalBody").innerHTML = html;
+  const h = $("#modalBody").querySelector("h2"); if (h) h.id = "modalTitle";
+  if (!modalOpen) {
+    lastFocus = document.activeElement;
+    m.hidden = false; m.classList.add("closed");
+    aimSheet(lastTrigger || lastFocus);
+    m.offsetWidth; // let the browser see the start state before animating
+    m.classList.remove("closed");
+  }
+  modalOpen = true;
+  const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus();
+}
+function closeModal() {
+  if (!modalOpen) return;
+  modalOpen = false;
+  const m = $("#modal"); aimSheet(lastFocus); m.classList.add("closed");
+  setTimeout(() => { if (!modalOpen) m.hidden = true; }, 330);
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.dataset.close !== undefined) closeModal(); });
 document.addEventListener("keydown", e => {
   if (e.target.id === "w-college" && suggestions.length) {
@@ -821,6 +863,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
+  if (t.id === "w-state" || t.id === "w-grad") checkStep0(t.id);
   if (t.id === "ul" && t.files[0]) { t.files[0].text().then(loadBackup); return; }
   if (t.dataset.task) { S.tasks[t.dataset.task] = t.checked; save(); renderTodo(); return; }
   if (t.dataset.act === "status") {
@@ -829,13 +872,13 @@ document.addEventListener("change", e => {
     let filled = false;
     if (t.value === "won" && !tr.award) { const x = byId(iid); if (x && x.v) { tr.award = String(x.v); filled = true; } }
     save(); renderList();
-    if (t.value === "won") { confetti(from.left + from.width / 2, from.top + from.height / 2); toast(filled ? `You won! We filled in ${money(tr.award)} a year. Change it if yours is different` : "You won! Add the amount so Money stays accurate"); }
+    if (t.value === "won") { navigator.vibrate?.(18); confetti(from.left + from.width / 2, from.top + from.height / 2); toast(filled ? `You won! We filled in ${money(tr.award)} a year. Change it if yours is different` : "You won! Add the amount so Money stays accurate"); }
   }
 });
 document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "w-college") { clearTimeout(t._t); t._t = setTimeout(() => suggestColleges(t), 120); if (t.value !== draft.college) $("#w-picked").textContent = ""; return; }
-  if (t.id === "fq") { fQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { const pos = t.selectionStart; renderFind(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }, 250); return; }
+  if (t.id === "fq") { fQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { const pos = t.selectionStart; renderFind(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }, 150); return; }
   if (t.dataset.act === "notes" || t.dataset.act === "award" || t.dataset.act === "prompt") {
     const card = t.closest(".item"); S.tracked[card.dataset.id][t.dataset.act] = t.value; save();
     if (t.dataset.act === "prompt") card.querySelector("[data-fit]").innerHTML = fitHtml(t.value);
@@ -849,4 +892,6 @@ if (!storageOk) toast("This browser won't let ScholarBuddy save. Try turning off
 else if (storageBroken) toast("Your saved data couldn't be read, so ScholarBuddy started fresh. Load a backup in Settings if you have one.");
 route();
 remindOnOpen();
+// header shows its soft bottom edge only while content scrolls under it
+addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 4), { passive: true });
 })();

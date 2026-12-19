@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadData } from "../scripts/load-data.mjs";
+import { readFileSync } from "node:fs";
 
 const window = loadData();
 const { SB_DATA, SB_COLLEGES, SB_MAJORS, SB_WHO, SB_STATES, SB_findCollege } = window;
@@ -82,4 +83,25 @@ test("college names find the right pack", () => {
     "Harvard": null
   };
   for (const [typed, want] of Object.entries(cases)) assert.equal(SB_findCollege(typed)?.name ?? null, want, typed);
+});
+
+test("college list (IPEDS) is sane and lines up with the college packs", () => {
+  const list = JSON.parse(readFileSync(new URL("../data/colleges.json", import.meta.url), "utf8"));
+  assert.ok(list.rows.length > 3000, "has thousands of colleges");
+  assert.deepEqual(list.cols.slice(0, 5), ["id", "name", "city", "state", "level"]);
+  for (const r of list.rows) {
+    assert.ok(SB_STATES[r[3]], `${r[1]}: unknown state ${r[3]}`);
+    for (const u of [r[6], r[7], r[8]]) if (u) assert.match(u, /^https:\/\//, `${r[1]}: link must be https`);
+  }
+  const byId = new Map(list.rows.map(r => [r[0], r]));
+  for (const c of SB_COLLEGES) {
+    assert.ok(c.ipeds && byId.has(c.ipeds), `${c.name}: ipeds id ${c.ipeds} not in colleges.json`);
+    assert.equal(SB_findCollege("", c.ipeds), c);
+    assert.equal(SB_findCollege(byId.get(c.ipeds)[1]), c, `${c.name}: its official name should match its pack`);
+  }
+  // typing any other college's official name must not pull in the wrong pack
+  for (const r of list.rows) {
+    const c = SB_findCollege(r[1]);
+    if (c) assert.equal(c.ipeds, r[0], `"${r[1]}" wrongly matches the ${c.name} pack. Add a skip word.`);
+  }
 });

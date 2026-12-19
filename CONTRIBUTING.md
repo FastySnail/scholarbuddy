@@ -41,10 +41,11 @@ Copy the University of Central Missouri block in `window.SB_COLLEGES`, then chan
 - `name`: the full name
 - `match`: words people might type (lowercase), like `["ohio state"]`. Avoid short codes that other colleges share ("osu" is also Oklahoma State and Oregon State)
 - `skip` (optional): words that mean it's a *different* college, like `["southeast"]` so "Southeast Missouri State" doesn't get the Missouri State pack
+- `ipeds`: the college's IPEDS id. Find it by searching for the college's name in `data/colleges.json` (it's the first number in its row). Students who pick the college from the list get the pack by this id
 - `site`: the college's domain
 - `items`: its scholarships (same format as above, with `c:"College"`)
 
-Then add a line to the "college names find the right pack" test in `tests/data.test.mjs`, and run `npm run test:data`.
+The tests check that no other college's official name accidentally matches your pack. If one does, add a `skip` word. Then add a line to the "college names find the right pack" test in `tests/data.test.mjs`, and run `npm run test:data`.
 
 ## Rules of thumb
 

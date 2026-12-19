@@ -212,4 +212,41 @@ test("essay helper points a prompt at the best saved essay", async () => {
   assert.match(await page.$eval("#app", e => e.innerText), /Best fit for:/);
 });
 
+test("pick any US college from the official list", async () => {
+  await page.goto(base + "#home");
+  await click("#settingsBtn");
+  await click("#editProfile");
+  await click("#wiz button[type=submit]");
+  await page.$eval("#w-college", e => e.value = "");
+  await page.type("#w-college", "harvard");
+  await page.waitForSelector("#w-sugg [data-pick]");
+  assert.match(await page.$eval("#w-sugg", e => e.innerText), /Harvard University/);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.pick), "0", "arrow keys reach the suggestions");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.$eval("#w-college", e => e.value), "Harvard University");
+  assert.equal(await page.$eval("#w-site", e => e.value), "harvard.edu");
+  assert.equal(await page.$eval("#w-sch", e => e.value), "4yr");
+  await click("#wiz button[type=submit]");
+  await click("#wiz button[type=submit]");
+  await page.goto(base + "#find");
+  const links = await page.$$eval(".collegebox a", l => l.map(a => [a.textContent, a.href]));
+  assert.ok(links.some(([t, h]) => /financial aid office \(official site\)/.test(t) && /^https:\/\/college\.harvard\.edu/.test(h)), "direct aid link");
+  assert.ok(links.some(([t]) => /Net price calculator \(official site\)/.test(t)));
+});
+
+test("picking a college with a starter pack uses its id, not a look-alike name", async () => {
+  await click("#settingsBtn");
+  await click("#editProfile");
+  await click("#wiz button[type=submit]");
+  await page.$eval("#w-college", e => e.value = "");
+  await page.type("#w-college", "north central missouri");
+  await page.waitForSelector("#w-sugg [data-pick]");
+  await click("#w-sugg [data-pick]");
+  await click("#wiz button[type=submit]");
+  await click("#wiz button[type=submit]");
+  await page.goto(base + "#find");
+  assert.doesNotMatch(await page.$eval("#app", e => e.innerText), /Red & Black Scholarship/, "North Central Missouri College doesn't get UCM's pack");
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

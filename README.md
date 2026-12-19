@@ -7,6 +7,7 @@
 ScholarBuddy is a free website for high school, college and grad students. You answer a few questions (your state, your college and what kind of school it is, what you want to study, your grades, your citizenship), and it shows the scholarships you can actually get, sorted by deadline. Scholarships you can keep every year are marked "Renews yearly".
 
 - **Find:** national, federal, state, military and college-specific scholarships matched to you, plus ready-made searches for your own college and town.
+- **Any US college:** pick yours from the Department of Education's list of about 5,800 colleges, and ScholarBuddy links straight to its own financial aid page and net price calculator.
 - **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes and the essay prompt.
 - **Share:** send a read-only link of your list to a parent or counselor. The list rides inside the link itself, so nothing is uploaded, and notes, grades, costs and essays are left out.
 - **Money:** put in what college costs and what's paying for it, and see what's left.
@@ -31,7 +32,7 @@ This repository deploys itself to GitHub Pages every time `main` changes (see `.
 
 Share that link with anyone. Each person's data stays in their own browser.
 
-**Just want to try it on your computer?** Double-click `index.html`. Finding and tracking work right away. Installing it as an app, offline mode and share links need the online version (or `npm start`).
+**Just want to try it on your computer?** Double-click `index.html`. Finding and tracking work right away. The college picker, installing it as an app, offline mode and share links need the online version (or `npm start`).
 
 ## For developers
 
@@ -61,14 +62,17 @@ The browser test uses your installed Chrome. If it lives somewhere unusual, set 
 | `styles.css` | Colors, fonts, layout |
 | `app.js` | Matching, tracking, saving |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support, reminders |
+| `data/colleges.json` | Every US college with its aid links (built by `scripts/build-colleges.mjs`, don't edit by hand) |
 | `data/scholarships.js` | **The scholarship list.** Edit this to add or fix scholarships |
 | `tests/` | Data checks, link checker tests and a browser click-through test |
 | `scripts/check-links.mjs` | The monthly link and freshness check |
 | `.github/` | Tests, Pages deploy, monthly link check, issue templates |
 
-## Colleges with a starter pack
+## Colleges
 
-University of Central Missouri, University of Missouri, Missouri S&T, Missouri State, University of Kansas, Kansas State, Iowa State, University of Arkansas, Ohio State and Arizona State. Any other college still gets ready-made search links. Adding yours takes about 15 minutes.
+Every active US college, community college and trade school is in `data/colleges.json`, built from the [IPEDS](https://nces.ed.gov/ipeds/) college directory. A GitHub Action rebuilds it every September (`.github/workflows/update-colleges.yml`), or run `npm run build-colleges` yourself.
+
+These colleges also have a **starter pack** of their own scholarships: University of Central Missouri, University of Missouri, Missouri S&T, Missouri State, University of Kansas, Kansas State, Iowa State, University of Arkansas, Ohio State and Arizona State. Any other college still gets ready-made search links. Adding yours takes about 15 minutes.
 
 ## Add scholarships or your college
 

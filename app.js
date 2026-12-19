@@ -71,7 +71,7 @@ const mini = `<svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"
 // ---------- data + matching ----------
 function college() {
   const p = S.profile; if (!p || !p.college) return null;
-  return window.SB_findCollege(p.college);
+  return window.SB_findCollege(p.college, p.ipeds);
 }
 function allItems() {
   const pack = college();
@@ -143,7 +143,7 @@ window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); })
 // ---------- welcome / profile wizard ----------
 let step = 0, draft = null;
 function renderWelcome() {
-  if (!draft) draft = Object.assign({ name: "", level: "hs", sch: "", cit: "", grad: String(today().getFullYear() + (today().getMonth() >= 7 ? 1 : 0)), state: "", place: "", college: "", site: "", majors: [], gpa: "", act: "", sat: "", income: "", who: [] }, S.profile || {});
+  if (!draft) draft = Object.assign({ name: "", level: "hs", sch: "", cit: "", ipeds: 0, aid: "", npc: "", grad: String(today().getFullYear() + (today().getMonth() >= 7 ? 1 : 0)), state: "", place: "", college: "", site: "", majors: [], gpa: "", act: "", sat: "", income: "", who: [] }, S.profile || {});
   const stepsBar = `<div class="steps">${[0,1,2].map(i => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
   let body = "";
   if (step === 0) body = `
@@ -161,7 +161,10 @@ function renderWelcome() {
     </div>`;
   if (step === 1) body = `
     <h2>Where are you headed?</h2>
-    <label class="f">College name <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="e.g. University of Central Missouri"></label>
+    <div class="f"><label for="w-college">College name</label>
+      <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="Start typing, e.g. Central Missouri" autocomplete="off" aria-controls="w-sugg" aria-describedby="w-picked">
+      <div id="w-sugg" class="sugg" role="listbox" aria-label="Matching colleges"></div>
+      <span id="w-picked" class="small mute">${pickedNote(draft)}</span></div>
     <label class="f">What kind of school?
       <select id="w-sch">${SCHOOLS.map(([k,v]) => `<option value="${k}" ${draft.sch===k?"selected":""}>${v}</option>`).join("")}</select></label>
     <label class="f">College website (optional) <input type="text" id="w-site" value="${esc(draft.site)}" placeholder="e.g. ucmo.edu"></label>
@@ -198,6 +201,7 @@ function renderWelcome() {
 function grab() {
   const v = id => { const el = $("#" + id); return el ? el.value.trim() : null; };
   if (step === 0) Object.assign(draft, { name: v("w-name"), level: v("w-level"), grad: v("w-grad"), state: v("w-state"), place: v("w-place") });
+  if (step === 1 && v("w-college") !== draft.college) Object.assign(draft, { ipeds: 0, aid: "", npc: "" }); // typed a different name than the one picked
   if (step === 1) Object.assign(draft, { college: v("w-college"), sch: v("w-sch"), site: v("w-site").replace(/^https?:\/\//, "").replace(/\/.*$/, "") });
   if (step === 2) Object.assign(draft, { gpa: v("w-gpa"), act: v("w-act"), sat: v("w-sat"), income: v("w-income"), cit: v("w-cit") });
 }
@@ -217,6 +221,45 @@ app.addEventListener("submit", e => {
   if (e.target.id === "taskForm") { e.preventDefault(); const t = $("#tText").value.trim(), d = $("#tDate").value; if (!t) return; S.myTasks.push({ id: "m" + uid(), t, d }); save(); renderTodo(); }
   if (e.target.id === "essayForm") { e.preventDefault(); const t = $("#eTitle").value.trim(); if (!t) return; S.myEssays.push({ id: "e" + uid(), t }); save(); renderEssays(); }
 });
+
+// ---------- college picker (every US college, from IPEDS) ----------
+// data/colleges.json is built from the Department of Education's college directory
+// (see scripts/build-colleges.mjs). It's about 1 MB, so it only loads once someone
+// starts typing a college name. If it can't load, the box works as plain text.
+const LEVEL_NAME = { "4yr": "4-year", cc: "2-year", trade: "trade school" };
+let collegesP = null;
+function loadColleges() {
+  return collegesP = collegesP || fetch("data/colleges.json").then(r => r.ok ? r.json() : Promise.reject()).then(d => d.rows.map(r => {
+    const o = Object.fromEntries(d.cols.map((c, i) => [c, r[i]]));
+    o.key = (o.name + " " + o.alias + " " + o.city).toLowerCase().replace(/[^a-z0-9 ]+/g, " ");
+    return o;
+  })).catch(() => (collegesP = null, []));
+}
+function searchColleges(list, q, state) {
+  const t = q.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean); if (!t.length) return [];
+  const n = q.toLowerCase().trim(), out = [];
+  for (const c of list) {
+    const words = c.key.split(" ");
+    if (!t.every(w => words.some(x => x.startsWith(w)))) continue;
+    const name = c.name.toLowerCase();
+    out.push([c, (name.startsWith(n) ? 0 : name.includes(n) ? 1 : 2) * 2 + (c.state === state ? 0 : 1), c]);
+  }
+  return out.sort((a, b) => a[1] - b[1] || a[0].name.length - b[0].name.length).slice(0, 8).map(x => x[0]);
+}
+function pickedNote(d) { return d.ipeds ? `From the official college list${d.aid ? ", with a direct link to its financial aid page" : ""}.` : ""; }
+let suggestions = [];
+async function suggestColleges(input) {
+  const list = await loadColleges(), box = $("#w-sugg"); if (!box) return;
+  suggestions = input.value.trim().length >= 2 ? searchColleges(list, input.value, draft && draft.state) : [];
+  box.innerHTML = suggestions.map((c, i) => `<button type="button" role="option" data-pick="${i}"><b>${esc(c.name)}</b><span class="small mute">${esc(c.city)}, ${esc(c.state)} · ${LEVEL_NAME[c.level] || ""}</span></button>`).join("");
+}
+function pickCollege(c) {
+  const domain = (c.web || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+  Object.assign(draft, { college: c.name, ipeds: c.id, aid: c.aid, npc: c.netprice, site: domain, sch: c.level });
+  $("#w-college").value = c.name; $("#w-site").value = domain; $("#w-sch").value = c.level;
+  $("#w-sugg").innerHTML = ""; suggestions = [];
+  $("#w-picked").textContent = pickedNote(draft);
+}
 
 // ---------- home ----------
 function totals() {
@@ -296,11 +339,13 @@ function collegeLinks() {
   const p = S.profile; if (!p.college) return `<div class="card"><p>Add your college in Settings and ScholarBuddy will build links to its scholarships and aid pages.</p></div>`;
   const maj = (p.majors || []).filter(m => m !== "undecided").map(m => (MAJORS.find(x => x[0] === m) || [])[1]).filter(Boolean)[0] || "";
   const L = [
+    safe(p.aid) ? [p.college + " financial aid office (official site)", p.aid] : null,
+    safe(p.npc) ? ["Net price calculator (official site)", p.npc] : null,
     ["All scholarships at " + p.college, google(p.college + " scholarships incoming freshmen")],
     p.site ? ["Scholarship pages on " + p.site, google("site:" + p.site + " scholarships")] : null,
     ["Automatic merit awards (GPA and test score charts)", google(p.college + " automatic merit scholarship GPA ACT chart")],
     maj ? [maj + " department scholarships", google(p.college + " " + maj + " department scholarships")] : null,
-    ["Net price calculator (what you'd really pay)", google(p.college + " net price calculator")],
+    safe(p.npc) ? null : ["Net price calculator (what you'd really pay)", google(p.college + " net price calculator")],
     ["Financial aid office and deadlines", google(p.college + " financial aid priority deadline FAFSA")],
     p.place ? ["Local scholarships near " + p.place, google("scholarships " + p.place + " " + (STATES[p.state] || "") + " high school seniors")] : null,
     ["All " + (STATES[p.state] || "state") + " grant programs", google((STATES[p.state] || "") + " state grant scholarship program college students")]
@@ -630,7 +675,16 @@ let lastFocus = null;
 function openModal(html) { lastFocus = document.activeElement; $("#modalBody").innerHTML = html; $("#modal").hidden = false; const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus(); }
 function closeModal() { if ($("#modal").hidden) return; $("#modal").hidden = true; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.dataset.close !== undefined) closeModal(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeModal(); const sg = $("#w-sugg"); if (sg) sg.innerHTML = ""; }
+  // arrow keys move between the college suggestions
+  const opts = [...document.querySelectorAll("#w-sugg [data-pick]")];
+  if (opts.length && (e.key === "ArrowDown" || e.key === "ArrowUp") && (e.target.id === "w-college" || e.target.dataset.pick !== undefined)) {
+    e.preventDefault();
+    const i = opts.indexOf(e.target), next = e.key === "ArrowDown" ? (i + 1) % opts.length : i <= 0 ? -1 : i - 1;
+    (next < 0 ? $("#w-college") : opts[next]).focus();
+  }
+});
 $("#settingsBtn").addEventListener("click", () => {
   openModal(`<h2>Settings</h2>
   <div class="stack" style="margin-top:14px">
@@ -671,6 +725,7 @@ document.addEventListener("click", e => {
   if (id === "addAll") { const L = findList().filter(x => match(x).ok && !missed(x) && !S.tracked[x.id]); L.forEach(x => S.tracked[x.id] = { status: "want", added: ymd(today()) }); save(); renderFind(); toast(L.length + " added to your list"); return; }
   if (id === "showAll") { fAll = true; renderFind(); return; }
 
+  const pk = t.closest("[data-pick]"); if (pk) { pickCollege(suggestions[pk.dataset.pick]); $("#w-sch").focus(); return; }
   const m = t.closest("[data-m]"); if (m) { const k = m.dataset.m; draft.majors = draft.majors.includes(k) ? draft.majors.filter(x => x !== k) : draft.majors.concat(k); m.setAttribute("aria-pressed", draft.majors.includes(k)); return; }
   const w = t.closest("[data-w]"); if (w) { const k = w.dataset.w; draft.who = draft.who.includes(k) ? draft.who.filter(x => x !== k) : draft.who.concat(k); w.setAttribute("aria-pressed", draft.who.includes(k)); return; }
   const c = t.closest("[data-cat]"); if (c) { fCat = c.dataset.cat; renderFind(); return; }
@@ -695,6 +750,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => {
   const t = e.target;
+  if (t.id === "w-college") { clearTimeout(t._t); t._t = setTimeout(() => suggestColleges(t), 120); if (t.value !== draft.college) $("#w-picked").textContent = ""; return; }
   if (t.id === "fq") { fQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { const pos = t.selectionStart; renderFind(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }, 250); return; }
   if (t.dataset.act === "notes" || t.dataset.act === "award" || t.dataset.act === "prompt") {
     const card = t.closest(".item"); S.tracked[card.dataset.id][t.dataset.act] = t.value; save();

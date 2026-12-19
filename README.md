@@ -10,6 +10,7 @@ ScholarBuddy is a free website for high school and college students. You answer 
 - **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes.
 - **Money:** put in what college costs and what's paying for it, and see what's left.
 - **Calendar:** save every deadline on your list (plus dated to-dos) as a calendar file with reminders a week and a day before. Works with Google Calendar, Apple Calendar and Outlook.
+- **App + reminders:** install it on your phone or computer, use it offline, and get a reminder a week before deadlines (Settings → App and reminders).
 - **To-do:** a checklist built from your graduation year (FAFSA, recommendation letters, test retakes…), plus your own tasks.
 - **Essays:** write your main essays once and reuse them.
 - **Backup:** download your data as a file and load it on another device.
@@ -41,6 +42,10 @@ npm start        # serves the site at http://localhost:8080
 npm test         # checks the scholarship data, then clicks through the app in headless Chrome
 ```
 
+Offline support lives in `sw.js`. It refreshes cached files in the background, so edits show up on the second visit. If you add a new file the app needs, add it to `FILES` in `sw.js` and bump `VERSION`. The tests check that every file in that list exists.
+
+**How reminders work:** with no server, ScholarBuddy can't push messages. When reminders are on, it checks your list each day you open the app, and installed copies in Chrome or Edge also check once a day in the background. For reminders that always fire, use "Add to my calendar".
+
 The browser test uses your installed Chrome. If it lives somewhere unusual, set `CHROME_PATH`. Every push and pull request runs the same tests on GitHub Actions.
 
 ---
@@ -52,6 +57,7 @@ The browser test uses your installed Chrome. If it lives somewhere unusual, set 
 | `index.html` | The page itself |
 | `styles.css` | Colors, fonts, layout |
 | `app.js` | Matching, tracking, saving |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support, reminders |
 | `data/scholarships.js` | **The scholarship list.** Edit this to add or fix scholarships |
 | `tests/` | Data checks and a browser click-through test |
 | `.github/` | Tests, Pages deploy, issue templates |

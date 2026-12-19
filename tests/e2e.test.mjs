@@ -126,4 +126,34 @@ test("calendar export has one event per upcoming deadline", async () => {
   assert.ok(ics.split("\r\n").every(l => l.length <= 75), "lines are folded");
 });
 
+test("installable: manifest, icons and offline worker", async () => {
+  const manifest = await page.evaluate(async () => (await fetch("manifest.webmanifest")).json());
+  assert.equal(manifest.display, "standalone");
+  for (const i of manifest.icons) assert.equal(await page.evaluate(async src => (await fetch(src)).status, i.src), 200, i.src);
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  assert.equal(scope, base);
+  const sw = await page.evaluate(async () => (await fetch("sw.js")).text());
+  for (const f of sw.match(/const FILES = \[(.*?)\]/)[1].match(/"[^"]*"/g).map(JSON.parse))
+    assert.equal(await page.evaluate(async f => (await fetch(f)).status, f), 200, "sw.js caches a missing file: " + f);
+});
+
+test("settings shows install and reminder options", async () => {
+  await page.goto(base + "#home");
+  await click("#settingsBtn");
+  assert.match(await page.$eval("#modalBody", e => e.innerText), /App and reminders/);
+  await click("[data-close]");
+});
+
+test("turning on reminders saves upcoming deadlines for the worker", async () => {
+  await browser.defaultBrowserContext().overridePermissions(base, ["notifications"]);
+  await click("#settingsBtn");
+  await click("#remOn");
+  await new Promise(r => setTimeout(r, 600));
+  const saved = await page.evaluate(async () => { const r = await (await caches.open("sb-reminders")).match("reminders.json"); return r && r.json(); });
+  assert.ok(saved && Array.isArray(saved.items) && saved.items.length > 0);
+  assert.match(saved.items[0].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(await page.$eval("#modalBody", e => e.innerText), /Reminders are on/);
+  await click("[data-close]");
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

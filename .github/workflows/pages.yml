@@ -31,7 +31,7 @@ jobs:
         with:
           enablement: true
       - name: Collect site files
-        run: mkdir _site && cp -r index.html app.js styles.css data .nojekyll _site/
+        run: mkdir _site && cp -r index.html app.js styles.css sw.js manifest.webmanifest data icons .nojekyll _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

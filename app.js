@@ -46,7 +46,7 @@ if (raw) { try { const x = JSON.parse(raw); if (x && typeof x === "object") S = 
 let saveT;
 function save() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save. Your browser may be in private mode."); } }, 250);
+  saveT = setTimeout(() => { syncReminders(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save. Your browser may be in private mode."); } }, 250);
 }
 function copyText(t) { return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(t) : Promise.reject(new Error("no clipboard")); }
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2400); }
@@ -475,6 +475,54 @@ function download(name, type, body) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ---------- installable app + reminders ----------
+// The service worker (sw.js) makes the app work offline. Reminders: the page copies
+// upcoming deadlines into Cache Storage so the service worker can read them on its
+// daily check, and also shows them itself once a day when the app is opened.
+const canSW = "serviceWorker" in navigator && /^https?:$/.test(location.protocol);
+const canNotify = "Notification" in window;
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
+if (canSW) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+function syncReminders() {
+  if (!S.reminders || !("caches" in window) || !S.profile) return;
+  const items = calendarEvents().map(e => ({ id: e.uid, title: e.title.replace(/^(Due|To-do): /, ""), date: ymd(e.date) }));
+  caches.open("sb-reminders").then(c => c.put("reminders.json", new Response(JSON.stringify({ items }), { headers: { "content-type": "application/json" } }))).catch(() => {});
+}
+async function notify(title, body) {
+  const reg = canSW && await navigator.serviceWorker.getRegistration();
+  if (reg) return reg.showNotification(title, { body, icon: "icons/icon-192.png", tag: title });
+  new Notification(title, { body, icon: "icons/icon-192.png" });
+}
+function remindOnOpen() {
+  if (!S.reminders || !canNotify || Notification.permission !== "granted" || !S.profile || S.lastReminded === ymd(today())) return;
+  const soon = calendarEvents().filter(e => daysTo(e.date) <= 7);
+  S.lastReminded = ymd(today()); save();
+  if (!soon.length) return;
+  const first = soon.sort((a, b) => a.date - b.date)[0], n = daysTo(first.date);
+  notify(soon.length === 1 ? first.title : soon.length + " deadlines this week", (soon.length === 1 ? "" : "Next: " + first.title + ", ") + (n ? "in " + n + " day" + (n === 1 ? "" : "s") : "today")).catch(() => {});
+}
+async function turnOnReminders() {
+  if (!canNotify) return toast("This browser can't show reminders. Use \"Add to my calendar\" instead.");
+  const ok = (await Notification.requestPermission()) === "granted";
+  if (!ok) return toast("Reminders are blocked. You can allow them in your browser's site settings.");
+  S.reminders = true; save();
+  try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) await reg.periodicSync.register("deadlines", { minInterval: 864e5 }); } catch (e) { /* daily background check isn't available here; on-open reminders still work */ }
+  toast("Reminders on. You'll hear about deadlines a week ahead.");
+  $("#settingsBtn").click();
+}
+function appCard() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const install = standalone ? `<p class="small mute">You're using the installed app.</p>`
+    : installPrompt ? `<button class="ghost" id="install">Install ScholarBuddy</button>`
+    : `<p class="small mute">${ios ? "On iPhone or iPad: tap Share, then <b>Add to Home Screen</b>." : "Use your browser's menu and pick <b>Install app</b> or <b>Add to Home Screen</b>."}</p>`;
+  const rem = !canNotify ? `<p class="small mute">This browser can't show reminders. "Add to my calendar" on My list works everywhere.</p>`
+    : S.reminders && Notification.permission === "granted" ? `<p class="small">Reminders are on.</p><button class="ghost" id="remOff">Turn off reminders</button>`
+    : `<button class="ghost" id="remOn">Turn on deadline reminders</button>`;
+  return `<div class="card stack"><b>App and reminders</b><p class="small mute">Install ScholarBuddy to open it like an app, even offline. Reminders pop up a week before each deadline on your list${ios ? " (on iPhone, install the app first)" : ""}.</p>${install}${rem}</div>`;
+}
+
 // ---------- settings + backup ----------
 let lastFocus = null;
 function openModal(html) { lastFocus = document.activeElement; $("#modalBody").innerHTML = html; $("#modal").hidden = false; const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus(); }
@@ -485,6 +533,7 @@ $("#settingsBtn").addEventListener("click", () => {
   openModal(`<h2>Settings</h2>
   <div class="stack" style="margin-top:14px">
     ${S.profile ? `<button class="btn sun" id="editProfile">Edit my answers</button>` : ""}
+    ${appCard()}
     <div class="card stack"><b>Back up or move devices</b><p class="small mute">Everything lives in this browser. Download a backup file to keep it safe or open it on another device.</p>
       <div class="row"><button class="ghost" id="dl">Download backup</button><button class="ghost" id="copyB">Copy backup</button>
       <label class="ghost" style="display:inline-flex;align-items:center">Load backup<input type="file" id="ul" accept=".json,application/json" hidden></label></div>
@@ -504,6 +553,9 @@ document.addEventListener("click", e => {
   if (id === "w-cancel") { draft = null; step = 0; route(); return; }
   if (id === "w-import") { $("#settingsBtn").click(); return; }
   if (id === "dl") { download("scholarbuddy-backup-" + ymd(today()) + ".json", "application/json", JSON.stringify(S, null, 1)); toast("Backup downloaded"); return; }
+  if (id === "install" && installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; closeModal(); }); return; }
+  if (id === "remOn") { turnOnReminders(); return; }
+  if (id === "remOff") { S.reminders = false; save(); window.caches?.delete("sb-reminders"); navigator.serviceWorker?.ready.then(r => r.periodicSync?.unregister("deadlines")).catch(() => {}); toast("Reminders off"); $("#settingsBtn").click(); return; }
   if (id === "ics") { const ev = calendarEvents(); if (!ev.length) return toast("Add scholarships with deadlines to your list first"); download("scholarbuddy-deadlines.ics", "text/calendar", buildIcs(ev)); toast(ev.length + " deadline" + (ev.length === 1 ? "" : "s") + " saved. Open the file to add them to your calendar"); return; }
   if (id === "copyB") { copyText(JSON.stringify(S)).then(() => toast("Copied. Paste it somewhere safe")).catch(() => { $("#pasteB").value = JSON.stringify(S); toast("Select the text in the box and copy it"); }); return; }
   if (id === "loadPaste") { loadBackup($("#pasteB").value); return; }
@@ -542,4 +594,5 @@ document.addEventListener("input", e => {
 if (!storageOk) toast("This browser won't let ScholarBuddy save. Try turning off private mode.");
 else if (storageBroken) toast("Your saved data couldn't be read, so ScholarBuddy started fresh. Load a backup in Settings if you have one.");
 route();
+remindOnOpen();
 })();

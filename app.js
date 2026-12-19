@@ -343,7 +343,9 @@ function listControls(x, t) {
     <button class="linkbtn" data-act="more">Details</button>
     <button class="linkbtn" data-act="untrack">Remove</button>
   </div>
-  <textarea data-act="notes" placeholder="Notes: essay prompt, login, who's writing your letter…" aria-label="Notes" style="min-height:70px">${esc(t.notes || "")}</textarea>`;
+  <textarea data-act="prompt" placeholder="Paste the essay prompt here and we'll find your best saved essay for it" aria-label="Essay prompt" style="min-height:60px">${esc(t.prompt || "")}</textarea>
+  <div data-fit>${fitHtml(t.prompt)}</div>
+  <textarea data-act="notes" placeholder="Notes: login, who's writing your letter…" aria-label="Notes" style="min-height:70px">${esc(t.notes || "")}</textarea>`;
 }
 function renderList() {
   const ids = Object.keys(S.tracked).filter(id => byId(id));
@@ -490,17 +492,59 @@ const ESSAYS = [
   ["lead", "Leadership and helping others", "Local clubs and foundations love this. One specific example with a result beats a list of titles."],
   ["goals", "Your goals (short)", "Keep a 100 to 150 word version you can paste into any \"tell us about yourself\" box."]
 ];
+// ---------- essay helper ----------
+// Paste a scholarship's prompt on My list and ScholarBuddy points to the saved essay
+// that fits best: shared words between the prompt and the essay, plus a few theme
+// words per built-in essay. Simple on purpose; it's a starting point, not a grade.
+const THEMES = {
+  why: "major career study field subject interest passion why choose chose pursue degree",
+  challenge: "challenge obstacle adversity overcome hardship difficult struggle failure setback barrier",
+  lead: "leadership leader community service volunteer impact help helped others team organize club",
+  goals: "goals future plans yourself describe introduce dream aspire hope achieve"
+};
+const STOP = new Set("a an and are as at be by can did do does for from has have how i if in is it its me my of on or our so that the their them they this to us was we what when where which who why will with you your about would should could into also than then there these those been being".split(" "));
+const stem = w => w.replace(/(ings?|ed|es|s|ly|ment|ness)$/, "");
+const words = t => new Set(String(t || "").toLowerCase().match(/[a-z']+/g)?.filter(w => w.length > 2 && !STOP.has(w)).map(stem) || []);
+function essayList() { return ESSAYS.map(([id, t, h]) => ({ id, t, h })).concat(S.myEssays.map(e => ({ id: e.id, t: e.t, h: "", mine: 1 }))); }
+function bestEssay(prompt) {
+  const P = words(prompt); if (!P.size) return null;
+  let best = null;
+  for (const e of essayList()) {
+    const E = words([e.t, THEMES[e.id] || "", S.essays[e.id] || ""].join(" "));
+    let hits = 0; for (const w of P) if (E.has(w)) hits++;
+    const score = hits / P.size + (S.essays[e.id] ? 0.05 : 0); // small nudge toward essays you've actually written
+    if (hits && (!best || score > best.score)) best = { ...e, score };
+  }
+  return best;
+}
+function wordLimit(prompt) {
+  const m = String(prompt || "").match(/(\d{2,4})\s*(?:-|to)?\s*(\d{2,4})?\s*words?/i);
+  return m ? Number(m[2] || m[1]) : 0;
+}
+function fitHtml(prompt) {
+  if (!String(prompt || "").trim()) return "";
+  const e = bestEssay(prompt), lim = wordLimit(prompt);
+  if (!e) return `<p class="small mute">No saved essay fits yet. <a href="#essays">Start one in Essays</a>.</p>`;
+  const n = wc(S.essays[e.id]);
+  const size = !n ? "not written yet" : lim && n > lim ? `${n} words, trim ${n - lim} to fit the ${lim}-word limit` : `${n} words${lim ? `, fits the ${lim}-word limit` : ""}`;
+  return `<p class="small"><b>Best fit:</b> <a href="#essays" data-goessay="${esc(e.id)}">${esc(e.t)}</a> <span class="mute">(${esc(size)})</span></p>`;
+}
+
 function wc(s) { s = (s || "").trim(); return s ? s.split(/\s+/).length : 0; }
+let goEssay = null;
 function renderEssays() {
-  const L = ESSAYS.map(([id, t, h]) => ({ id, t, h })).concat(S.myEssays.map(e => ({ id: e.id, t: e.t, h: "", mine: 1 })));
+  const L = essayList(), uses = {};
+  for (const [id, t] of Object.entries(S.tracked)) { const e = t.prompt && ["want", "working"].includes(t.status) && bestEssay(t.prompt), x = e && byId(id); if (x) (uses[e.id] = uses[e.id] || []).push(x.n); }
   app.innerHTML = `
   <h1>Essays</h1>
   <p class="mute" style="margin-top:6px">Write each one once, then trim it to fit different prompts. Saves as you type.</p>
   <div class="stack sec">${L.map(e => `<div class="card essay"><div class="row" style="justify-content:space-between"><h3>${esc(e.t)}</h3>${e.mine ? `<button class="x" data-delessay="${esc(e.id)}" aria-label="Delete essay">×</button>` : ""}</div>
     ${e.h ? `<p class="small mute" style="margin-top:4px">${esc(e.h)}</p>` : ""}
+    ${uses[e.id] ? `<p class="small" style="margin-top:4px"><b>Best fit for:</b> ${uses[e.id].map(esc).join(", ")}</p>` : ""}
     <textarea data-essay="${esc(e.id)}" aria-label="${esc(e.t)}">${esc(S.essays[e.id] || "")}</textarea>
     <div class="row small mute" style="justify-content:space-between;margin-top:6px"><span data-wc="${esc(e.id)}">${wc(S.essays[e.id])} words</span><button class="ghost small" data-copy="${esc(e.id)}">Copy</button></div></div>`).join("")}</div>
   <form class="card row sec" id="essayForm"><input type="text" id="eTitle" placeholder="New essay title, e.g. Rotary club prompt" style="flex:1 1 240px"><button class="btn teal" type="submit">Add essay</button></form>`;
+  if (goEssay) { const ta = document.querySelector(`[data-essay="${CSS.escape(goEssay)}"]`); goEssay = null; if (ta) setTimeout(() => { ta.scrollIntoView({ block: "center" }); ta.focus(); }, 0); }
 }
 
 // ---------- calendar export (.ics) ----------
@@ -635,6 +679,8 @@ document.addEventListener("click", e => {
   const de = t.closest("[data-delessay]"); if (de) { S.myEssays = S.myEssays.filter(x => x.id !== de.dataset.delessay); delete S.essays[de.dataset.delessay]; save(); renderEssays(); return; }
   const cp = t.closest("[data-copy]"); if (cp) { copyText(S.essays[cp.dataset.copy] || "").then(() => toast("Copied")).catch(() => { const ta = document.querySelector(`[data-essay="${CSS.escape(cp.dataset.copy)}"]`); if (ta) ta.select(); toast("Text selected. Press Ctrl+C (or Cmd+C) to copy"); }); return; }
 
+  const ge = t.closest("[data-goessay]"); if (ge) { goEssay = ge.dataset.goessay; return; }
+
   const act = t.closest("[data-act]"); if (!act) return;
   const card = act.closest(".item"), iid = card && card.dataset.id, a = act.dataset.act;
   if (a === "more") { card.classList.toggle("open"); act.textContent = card.classList.contains("open") ? "Less" : "Details"; }
@@ -650,7 +696,11 @@ document.addEventListener("change", e => {
 document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "fq") { fQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { const pos = t.selectionStart; renderFind(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }, 250); return; }
-  if (t.dataset.act === "notes" || t.dataset.act === "award") { const iid = t.closest(".item").dataset.id; S.tracked[iid][t.dataset.act] = t.value; save(); return; }
+  if (t.dataset.act === "notes" || t.dataset.act === "award" || t.dataset.act === "prompt") {
+    const card = t.closest(".item"); S.tracked[card.dataset.id][t.dataset.act] = t.value; save();
+    if (t.dataset.act === "prompt") card.querySelector("[data-fit]").innerHTML = fitHtml(t.value);
+    return;
+  }
   if (t.dataset.money) { const [g, k] = t.dataset.money.split("."); S[g][k] = num(t.value); save(); const T = totals(); $("#mCost").textContent = money(T.cost); $("#mWon").textContent = money(T.won); const gp = $("#mGap"); gp.textContent = money(T.gap); gp.style.color = T.gap ? "var(--coral)" : "var(--teal)"; return; }
   if (t.dataset.essay) { S.essays[t.dataset.essay] = t.value; save(); const w = document.querySelector(`[data-wc="${CSS.escape(t.dataset.essay)}"]`); if (w) w.textContent = wc(t.value) + " words"; }
 });

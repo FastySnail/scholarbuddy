@@ -196,4 +196,20 @@ test("smarter matching: citizenship, school type, grad school, renewable", async
   assert.match(await page.$eval("#app", e => e.innerText), /Renews yearly|Citizens and green card holders/);
 });
 
+test("essay helper points a prompt at the best saved essay", async () => {
+  await page.goto(base + "#essays");
+  await page.$eval('[data-essay="challenge"]', e => { e.value = Array(40).fill("When my family lost our home I kept going").join(" "); e.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.goto(base + "#mylist");
+  await page.waitForSelector("textarea[data-act=prompt]");
+  await page.type("textarea[data-act=prompt]", "Describe an obstacle or hardship you have overcome. Maximum 250 words.");
+  const fit = await page.$eval("[data-fit]", e => e.innerText);
+  assert.match(fit, /Best fit: A challenge you got through/);
+  assert.match(fit, /trim \d+ to fit the 250-word limit/);
+  await page.$eval("[data-fit] [data-goessay]", e => e.click());
+  await page.waitForFunction(() => location.hash === "#essays");
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.essay), "challenge");
+  assert.match(await page.$eval("#app", e => e.innerText), /Best fit for:/);
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

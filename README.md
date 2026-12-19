@@ -13,7 +13,7 @@ ScholarBuddy is a free website for high school, college and grad students. You a
 - **Calendar:** save every deadline on your list (plus dated to-dos) as a calendar file with reminders a week and a day before. Works with Google Calendar, Apple Calendar and Outlook.
 - **App + reminders:** install it on your phone or computer, use it offline, and get a reminder a week before deadlines (Settings → App and reminders).
 - **To-do:** a checklist built from your graduation year (FAFSA, recommendation letters, test retakes…), plus your own tasks.
-- **Essays:** write your main essays once and reuse them.
+- **Essays:** write your main essays once and reuse them. Paste a scholarship's prompt on My list and ScholarBuddy points you to the saved essay that fits best, and tells you how much to trim if there's a word limit.
 - **Backup:** download your data as a file and load it on another device.
 
 No accounts, no ads, no tracking. Everything you type is saved in your own browser (localStorage) and never leaves your device.

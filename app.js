@@ -162,7 +162,7 @@ function renderWelcome() {
   if (step === 1) body = `
     <h2>Where are you headed?</h2>
     <div class="f"><label for="w-college">College name</label>
-      <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="Start typing, e.g. Central Missouri" autocomplete="off" aria-controls="w-sugg" aria-describedby="w-picked">
+      <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="Start typing, e.g. Central Missouri" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="w-sugg" aria-describedby="w-picked">
       <div id="w-sugg" class="sugg" role="listbox" aria-label="Matching colleges"></div>
       <span id="w-picked" class="small mute">${pickedNote(draft)}</span></div>
     <label class="f">What kind of school?
@@ -247,17 +247,35 @@ function searchColleges(list, q, state) {
   return out.sort((a, b) => a[1] - b[1] || a[0].name.length - b[0].name.length).slice(0, 8).map(x => x[0]);
 }
 function pickedNote(d) { return d.ipeds ? `From the official college list${d.aid ? ", with a direct link to its financial aid page" : ""}.` : ""; }
-let suggestions = [];
-async function suggestColleges(input) {
-  const list = await loadColleges(), box = $("#w-sugg"); if (!box) return;
-  suggestions = input.value.trim().length >= 2 ? searchColleges(list, input.value, draft && draft.state) : [];
-  box.innerHTML = suggestions.map((c, i) => `<button type="button" role="option" data-pick="${i}"><b>${esc(c.name)}</b><span class="small mute">${esc(c.city)}, ${esc(c.state)} · ${LEVEL_NAME[c.level] || ""}</span></button>`).join("");
+// Combobox pattern: focus stays in the text box, arrow keys move a highlight through
+// the options (aria-activedescendant), Enter picks, Escape closes.
+let suggestions = [], active = -1;
+// wraps the parts of the name that match what was typed in <mark>
+function highlight(name, q) {
+  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return name.split(/(\s+)/).map(part => {
+    const w = words.find(w => part.toLowerCase().startsWith(w));
+    return w ? `<mark>${esc(part.slice(0, w.length))}</mark>${esc(part.slice(w.length))}` : esc(part);
+  }).join("");
 }
+function showSuggestions(q) {
+  const box = $("#w-sugg"), input = $("#w-college"); if (!box) return;
+  box.innerHTML = suggestions.map((c, i) => `<div role="option" id="sugg-${i}" data-pick="${i}" aria-selected="${i === active}"><b>${highlight(c.name, q)}</b><span class="small mute">${esc(c.city)}, ${esc(c.state)} · ${LEVEL_NAME[c.level] || ""}</span></div>`).join("");
+  input.setAttribute("aria-expanded", suggestions.length ? "true" : "false");
+  if (active >= 0) { input.setAttribute("aria-activedescendant", "sugg-" + active); $("#sugg-" + active).scrollIntoView({ block: "nearest" }); }
+  else input.removeAttribute("aria-activedescendant");
+}
+async function suggestColleges(input) {
+  const list = await loadColleges();
+  suggestions = input.value.trim().length >= 2 ? searchColleges(list, input.value, draft && draft.state) : [];
+  active = -1; showSuggestions(input.value);
+}
+function closeSuggestions() { suggestions = []; active = -1; if ($("#w-sugg")) showSuggestions(""); }
 function pickCollege(c) {
   const domain = (c.web || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
   Object.assign(draft, { college: c.name, ipeds: c.id, aid: c.aid, npc: c.netprice, site: domain, sch: c.level });
   $("#w-college").value = c.name; $("#w-site").value = domain; $("#w-sch").value = c.level;
-  $("#w-sugg").innerHTML = ""; suggestions = [];
+  closeSuggestions();
   $("#w-picked").textContent = pickedNote(draft);
 }
 
@@ -676,15 +694,15 @@ function openModal(html) { lastFocus = document.activeElement; $("#modalBody").i
 function closeModal() { if ($("#modal").hidden) return; $("#modal").hidden = true; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.dataset.close !== undefined) closeModal(); });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeModal(); const sg = $("#w-sugg"); if (sg) sg.innerHTML = ""; }
-  // arrow keys move between the college suggestions
-  const opts = [...document.querySelectorAll("#w-sugg [data-pick]")];
-  if (opts.length && (e.key === "ArrowDown" || e.key === "ArrowUp") && (e.target.id === "w-college" || e.target.dataset.pick !== undefined)) {
-    e.preventDefault();
-    const i = opts.indexOf(e.target), next = e.key === "ArrowDown" ? (i + 1) % opts.length : i <= 0 ? -1 : i - 1;
-    (next < 0 ? $("#w-college") : opts[next]).focus();
+  if (e.target.id === "w-college" && suggestions.length) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : suggestions.length)) % suggestions.length; showSuggestions(e.target.value); return; }
+    if (e.key === "Enter" && active >= 0) { e.preventDefault(); pickCollege(suggestions[active]); return; }
+    if (e.key === "Escape") { e.preventDefault(); closeSuggestions(); return; }
   }
+  if (e.key === "Escape") closeModal();
 });
+// pick with the mouse without the text box losing focus first
+document.addEventListener("mousedown", e => { if (e.target.closest("#w-sugg [data-pick]")) e.preventDefault(); });
 $("#settingsBtn").addEventListener("click", () => {
   openModal(`<h2>Settings</h2>
   <div class="stack" style="margin-top:14px">
@@ -725,7 +743,8 @@ document.addEventListener("click", e => {
   if (id === "addAll") { const L = findList().filter(x => match(x).ok && !missed(x) && !S.tracked[x.id]); L.forEach(x => S.tracked[x.id] = { status: "want", added: ymd(today()) }); save(); renderFind(); toast(L.length + " added to your list"); return; }
   if (id === "showAll") { fAll = true; renderFind(); return; }
 
-  const pk = t.closest("[data-pick]"); if (pk) { pickCollege(suggestions[pk.dataset.pick]); $("#w-sch").focus(); return; }
+  const pk = t.closest("[data-pick]"); if (pk) { pickCollege(suggestions[pk.dataset.pick]); return; }
+  if (suggestions.length && !t.closest("#w-sugg") && t.id !== "w-college") closeSuggestions();
   const m = t.closest("[data-m]"); if (m) { const k = m.dataset.m; draft.majors = draft.majors.includes(k) ? draft.majors.filter(x => x !== k) : draft.majors.concat(k); m.setAttribute("aria-pressed", draft.majors.includes(k)); return; }
   const w = t.closest("[data-w]"); if (w) { const k = w.dataset.w; draft.who = draft.who.includes(k) ? draft.who.filter(x => x !== k) : draft.who.concat(k); w.setAttribute("aria-pressed", draft.who.includes(k)); return; }
   const c = t.closest("[data-cat]"); if (c) { fCat = c.dataset.cat; renderFind(); return; }

@@ -221,9 +221,13 @@ test("pick any US college from the official list", async () => {
   await page.type("#w-college", "harvard");
   await page.waitForSelector("#w-sugg [data-pick]");
   assert.match(await page.$eval("#w-sugg", e => e.innerText), /Harvard University/);
+  assert.equal(await page.$eval("#w-college", e => e.getAttribute("aria-expanded")), "true");
+  assert.match(await page.$eval("#w-sugg", e => e.innerHTML), /<mark>Harvard<\/mark>/, "typed letters are highlighted");
   await page.keyboard.press("ArrowDown");
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.pick), "0", "arrow keys reach the suggestions");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "w-college", "focus stays in the box");
+  assert.equal(await page.$eval("#w-college", e => e.getAttribute("aria-activedescendant")), "sugg-0");
   await page.keyboard.press("Enter");
+  assert.equal(await page.$eval("#w-college", e => e.getAttribute("aria-expanded")), "false");
   assert.equal(await page.$eval("#w-college", e => e.value), "Harvard University");
   assert.equal(await page.$eval("#w-site", e => e.value), "harvard.edu");
   assert.equal(await page.$eval("#w-sch", e => e.value), "4yr");

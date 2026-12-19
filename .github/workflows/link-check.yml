@@ -2,7 +2,8 @@ name: Monthly link check
 
 # On the 1st of every month, tests every official scholarship link and checks
 # that the data was reviewed in the last year. If something needs a look, it
-# opens an issue (or updates the one that's already open). Run it any time
+# opens an issue (or updates the one that's already open), and closes it
+# again once everything passes. Run it any time
 # from the Actions tab with "Run workflow".
 
 on:
@@ -39,3 +40,10 @@ jobs:
           else
             gh issue create --title "Monthly link check found problems" --label link-check --body-file link-report.md
           fi
+      - name: Close the issue once everything passes
+        if: steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --label link-check --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Checked again on $(date -u +%F) and everything passes now."; fi

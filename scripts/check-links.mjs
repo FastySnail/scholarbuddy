@@ -7,21 +7,26 @@ import { loadData, allItems } from "./load-data.mjs";
 
 const UA = "Mozilla/5.0 (compatible; ScholarBuddyLinkCheck/1.0; +https://github.com/FastySnail/scholarbuddy)";
 
-// Returns "ok", "broken" (404, 410, dead host...) or "blocked" (the site refuses bots, so we can't tell).
+// Returns "ok", "broken" (page gone or site doesn't exist) or "blocked" (couldn't
+// tell: the site refused bots, timed out or reset the connection).
+const GONE = [404, 410];
+const DEAD_HOST = ["ENOTFOUND", "EAI_AGAIN", "CERT_HAS_EXPIRED", "ERR_TLS_CERT_ALTNAME_INVALID", "DEPTH_ZERO_SELF_SIGNED_CERT"];
 export async function checkUrl(url, timeout = 15000) {
-  for (const method of ["HEAD", "GET"]) {
+  let last;
+  for (const method of ["HEAD", "GET", "GET"]) { // HEAD first; some sites only answer GET; one retry for flaky ones
     try {
-      const res = await fetch(url, { method, redirect: "follow", headers: { "user-agent": UA }, signal: AbortSignal.timeout(timeout) });
+      const res = await fetch(url, { method, redirect: "follow", headers: { "user-agent": UA, accept: "text/html,*/*" }, signal: AbortSignal.timeout(timeout) });
       res.body?.cancel().catch(() => {});
       if (res.ok) return { status: "ok", code: res.status };
-      if (method === "HEAD" && res.status !== 404 && res.status !== 410) continue; // some sites don't answer HEAD properly
-      if ([401, 403, 429, 999].includes(res.status)) return { status: "blocked", code: res.status };
-      return { status: "broken", code: res.status };
+      last = { status: GONE.includes(res.status) ? "broken" : "blocked", code: res.status };
+      if (method === "GET" && GONE.includes(res.status)) return last;
     } catch (e) {
-      if (method === "HEAD") continue;
-      return { status: "broken", code: e.name === "TimeoutError" ? "timeout" : (e.cause?.code || e.message) };
+      const code = e.name === "TimeoutError" ? "timeout" : (e.cause?.code || e.message);
+      last = { status: DEAD_HOST.includes(code) ? "broken" : "blocked", code };
+      if (last.status === "broken") return last;
     }
   }
+  return last;
 }
 
 export async function checkAll(items, { concurrency = 8, timeout } = {}) {
@@ -46,7 +51,7 @@ export function report(results, updated, now = new Date()) {
   const L = [`Checked ${results.length} links on ${now.toISOString().slice(0, 10)}.`, ""];
   if (broken.length) L.push(`### ${broken.length} broken link${broken.length === 1 ? "" : "s"}`, "", "| Scholarship id | Link | Result |", "|---|---|---|", ...broken.map(r => `| ${r.ids.join(", ")} | ${r.url} | ${r.code} |`), "");
   if (stale) L.push("### Deadlines and amounts may be out of date", "", `\`SB_UPDATED\` in \`data/scholarships.js\` says the data was last reviewed ${updated || "never"}. Scholarship details change every year. Check each entry's official page, fix what changed, and set \`SB_UPDATED\` to this month.`, "");
-  if (blocked.length) L.push(`<details><summary>${blocked.length} site${blocked.length === 1 ? "" : "s"} refused the checker (probably fine, check by hand if you're unsure)</summary>`, "", ...blocked.map(r => `- ${r.url} (${r.code}): ${r.ids.join(", ")}`), "", "</details>", "");
+  if (blocked.length) L.push(`<details><summary>${blocked.length} site${blocked.length === 1 ? "" : "s"} couldn't be checked automatically (they block bots or timed out; usually fine, but open them by hand once in a while)</summary>`, "", ...blocked.map(r => `- ${r.url} (${r.code}): ${r.ids.join(", ")}`), "", "</details>", "");
   if (!broken.length && !stale) L.push("Everything looks good.");
   return { text: L.join("\n"), problems: broken.length + (stale ? 1 : 0) };
 }

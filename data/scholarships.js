@@ -18,6 +18,10 @@
   nst   states that CAN'T use it (in-state students get a different award), e.g. ["MO"]
   tag   extra labels: "noessay", "video", "service" (work commitment after), "auto" (given automatically)
 */
+// Year and month someone last checked the deadlines and amounts below against the
+// official pages. The monthly link check opens an issue once this is a year old.
+window.SB_UPDATED = "2026-12";
+
 window.SB_MAJORS = [
   ["cs", "Computer science"], ["cyber", "Cybersecurity / IT"], ["eng", "Engineering"],
   ["sci", "Science (bio, chem, physics)"], ["math", "Math / data"], ["health", "Health / pre-med"],

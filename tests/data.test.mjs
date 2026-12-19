@@ -1,12 +1,9 @@
 // Checks every scholarship entry in data/scholarships.js. Run: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
+import { loadData } from "../scripts/load-data.mjs";
 
-const src = readFileSync(new URL("../data/scholarships.js", import.meta.url), "utf8");
-const window = {};
-vm.runInNewContext(src, { window });
+const window = loadData();
 const { SB_DATA, SB_COLLEGES, SB_MAJORS, SB_WHO, SB_STATES, SB_findCollege } = window;
 
 const CATS = ["Federal", "National", "STEM & tech", "State", "College", "Military", "Easy wins", "Local"];
@@ -16,6 +13,7 @@ const who = new Set(SB_WHO.map(w => w[0]));
 const all = SB_DATA.concat(...SB_COLLEGES.map(c => c.items));
 
 test("data loads", () => {
+  assert.match(window.SB_UPDATED, /^\d{4}-\d{2}$/, "SB_UPDATED should look like 2026-12");
   assert.ok(Array.isArray(SB_DATA) && SB_DATA.length > 0);
   assert.ok(Array.isArray(SB_COLLEGES));
 });

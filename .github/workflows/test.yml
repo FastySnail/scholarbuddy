@@ -19,6 +19,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Check scholarship data
         run: npm run test:data
+      - name: Test the link checker
+        run: node --test tests/check-links.test.mjs
       - name: Click through the app in Chrome
         run: node --test tests/e2e.test.mjs
         env:

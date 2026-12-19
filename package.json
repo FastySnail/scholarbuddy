@@ -5,9 +5,10 @@
   "description": "Free scholarship finder and tracker that runs entirely in the browser.",
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/data.test.mjs tests/e2e.test.mjs",
+    "test": "node --test tests/data.test.mjs tests/check-links.test.mjs tests/e2e.test.mjs",
     "test:data": "node --test tests/data.test.mjs",
-    "start": "npx --yes http-server -c-1 -p 8080 ."
+    "start": "npx --yes http-server -c-1 -p 8080 .",
+    "check-links": "node scripts/check-links.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^24.0.0"

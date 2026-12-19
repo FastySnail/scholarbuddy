@@ -43,6 +43,8 @@ npm start        # serves the site at http://localhost:8080
 npm test         # checks the scholarship data, then clicks through the app in headless Chrome
 ```
 
+**Keeping the data fresh:** on the 1st of every month, a GitHub Action (`.github/workflows/link-check.yml`) tests every official link. It opens an issue if a link breaks, or if `SB_UPDATED` in `data/scholarships.js` is more than a year old. After you review the data, set `SB_UPDATED` to the current month. You can run the same check yourself with `npm run check-links`.
+
 Offline support lives in `sw.js`. It refreshes cached files in the background, so edits show up on the second visit. If you add a new file the app needs, add it to `FILES` in `sw.js` and bump `VERSION`. The tests check that every file in that list exists.
 
 **How reminders work:** with no server, ScholarBuddy can't push messages. When reminders are on, it checks your list each day you open the app, and installed copies in Chrome or Edge also check once a day in the background. For reminders that always fire, use "Add to my calendar".
@@ -60,8 +62,9 @@ The browser test uses your installed Chrome. If it lives somewhere unusual, set 
 | `app.js` | Matching, tracking, saving |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support, reminders |
 | `data/scholarships.js` | **The scholarship list.** Edit this to add or fix scholarships |
-| `tests/` | Data checks and a browser click-through test |
-| `.github/` | Tests, Pages deploy, issue templates |
+| `tests/` | Data checks, link checker tests and a browser click-through test |
+| `scripts/check-links.mjs` | The monthly link and freshness check |
+| `.github/` | Tests, Pages deploy, monthly link check, issue templates |
 
 ## Colleges with a starter pack
 

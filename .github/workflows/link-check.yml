@@ -1,0 +1,41 @@
+name: Monthly link check
+
+# On the 1st of every month, tests every official scholarship link and checks
+# that the data was reviewed in the last year. If something needs a look, it
+# opens an issue (or updates the one that's already open). Run it any time
+# from the Actions tab with "Run workflow".
+
+on:
+  schedule:
+    - cron: "17 14 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check links
+        id: check
+        run: npm run check-links
+        continue-on-error: true
+      - name: Open or update an issue
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create link-check --color FBCA04 --description "Found by the monthly link check" --force
+          n=$(gh issue list --label link-check --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --body-file link-report.md
+            gh issue comment "$n" --body "Checked again on $(date -u +%F). The report above is updated."
+          else
+            gh issue create --title "Monthly link check found problems" --label link-check --body-file link-report.md
+          fi

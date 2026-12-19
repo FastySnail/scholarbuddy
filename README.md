@@ -1,0 +1,68 @@
+# ScholarBuddy
+
+[![Tests](https://github.com/FastySnail/scholarbuddy/actions/workflows/test.yml/badge.svg)](https://github.com/FastySnail/scholarbuddy/actions/workflows/test.yml)
+
+**Find scholarships that fit you, keep track of every application, and see how close you are to paying $0 for college.**
+
+ScholarBuddy is a free website for high school and college students. You answer a few questions (your state, your college, what you want to study, your grades), and it shows the scholarships you can actually get, sorted by deadline.
+
+- **Find:** national, federal, state, military and college-specific scholarships matched to you, plus ready-made searches for your own college and town.
+- **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes.
+- **Money:** put in what college costs and what's paying for it, and see what's left.
+- **To-do:** a checklist built from your graduation year (FAFSA, recommendation letters, test retakes…), plus your own tasks.
+- **Essays:** write your main essays once and reuse them.
+- **Backup:** download your data as a file and load it on another device.
+
+No accounts, no ads, no tracking. Everything you type is saved in your own browser (localStorage) and never leaves your device.
+
+---
+
+## Put it online for free (GitHub Pages)
+
+This repository deploys itself to GitHub Pages every time `main` changes (see `.github/workflows/pages.yml`).
+
+1. Make the repository public: **Settings → General → Danger Zone → Change visibility → Public**. Free GitHub accounts only get Pages on public repositories.
+2. Go to **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Open the **Actions** tab, pick **Deploy to GitHub Pages**, and click **Run workflow**.
+4. In a minute or two your site is live at `https://YOUR-USERNAME.github.io/scholarbuddy/`.
+
+Share that link with anyone. Each person's data stays in their own browser.
+
+**Just want to try it on your computer?** Double-click `index.html`. It works offline too (only the fonts need internet).
+
+## For developers
+
+There's no build step: it's plain HTML, CSS and JavaScript.
+
+```sh
+npm install      # only needed for the tests
+npm start        # serves the site at http://localhost:8080
+npm test         # checks the scholarship data, then clicks through the app in headless Chrome
+```
+
+The browser test uses your installed Chrome. If it lives somewhere unusual, set `CHROME_PATH`. Every push and pull request runs the same tests on GitHub Actions.
+
+---
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html` | The page itself |
+| `styles.css` | Colors, fonts, layout |
+| `app.js` | Matching, tracking, saving |
+| `data/scholarships.js` | **The scholarship list.** Edit this to add or fix scholarships |
+| `tests/` | Data checks and a browser click-through test |
+| `.github/` | Tests, Pages deploy, issue templates |
+
+## Add scholarships or your college
+
+The best way to make ScholarBuddy better is more data. See [CONTRIBUTING.md](CONTRIBUTING.md). Adding a scholarship is copying one line and changing the words.
+
+## Heads up
+
+Scholarship amounts and deadlines change every year. ScholarBuddy shows *usual* deadlines and repeats them yearly, so always check the official page before you apply. If something's wrong, please [open an issue](https://github.com/FastySnail/scholarbuddy/issues/new/choose) or fix it in `data/scholarships.js`.
+
+## License
+
+MIT: free to use, copy, change and share. See [LICENSE](LICENSE).

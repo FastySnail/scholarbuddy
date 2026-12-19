@@ -1,0 +1,104 @@
+// Clicks through the whole app in headless Chrome and fails on any page error.
+// Needs: npm install (puppeteer-core) and Chrome. Set CHROME_PATH if Chrome isn't at the usual place.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+let server, browser, page, base;
+const errors = [];
+
+before(async () => {
+  const puppeteer = (await import("puppeteer-core")).default;
+  server = http.createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^([/\\])+/, "") || "index.html";
+    try { const body = await readFile(join(root, path)); res.writeHead(200, { "content-type": TYPES[extname(path)] || "application/octet-stream" }); res.end(body); }
+    catch { res.writeHead(404); res.end(); }
+  }).listen(0);
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+  page = await browser.newPage();
+  await page.setRequestInterception(true);
+  page.on("request", r => r.url().startsWith(base) ? r.continue() : r.abort()); // no network (fonts)
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(base);
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+const text = () => page.$eval("#app", el => el.innerText);
+const click = async sel => { await page.click(sel); await new Promise(r => setTimeout(r, 50)); };
+
+test("wizard checks state and graduation year", async () => {
+  await click("#wiz button[type=submit]");
+  assert.match(await page.$eval("#toast", e => e.textContent), /state/);
+  await page.select("#w-state", "MO");
+  await page.$eval("#w-grad", e => e.value = "");
+  await click("#wiz button[type=submit]");
+  assert.match(await page.$eval("#toast", e => e.textContent), /graduation year/);
+});
+
+test("wizard finishes and shows matches", async () => {
+  await page.type("#w-name", "Sam");
+  await page.$eval("#w-grad", e => e.value = String(new Date().getFullYear() + 1));
+  await click("#wiz button[type=submit]");
+  await page.type("#w-college", "University of Central Missouri");
+  await click('[data-m="cs"]');
+  await click("#wiz button[type=submit]");
+  await page.type("#w-gpa", "3.6");
+  await page.type("#w-act", "27");
+  await click("#wiz button[type=submit]");
+  assert.equal(new URL(page.url()).hash, "#find");
+  assert.match(await text(), /Scholarships for you/);
+  assert.ok((await page.$$(".item")).length > 5);
+});
+
+test("add all only adds what is shown", async () => {
+  await click('[data-cat="Federal"]');
+  const shown = await page.$$eval(".stack > .item:not(.missed) [data-act=track]", l => l.length);
+  if (shown) await click("#addAll");
+  const saved = await page.evaluate(() => new Promise(r => setTimeout(() => r(JSON.parse(localStorage.getItem("scholarbuddy:v1"))), 400)));
+  assert.equal(Object.keys(saved.tracked).length, shown);
+  await click('[data-cat="Everything"]');
+});
+
+test("custom item with a past date doesn't show negative days", async () => {
+  await page.goto(base + "#mylist");
+  await page.type("#aN", "Old local award");
+  await page.$eval("#aD", e => e.value = "2020-01-01");
+  await click("#addForm button[type=submit]");
+  const t = await text();
+  assert.match(t, /Deadline passed/);
+  assert.doesNotMatch(t, /-\d+ days? left/);
+  await page.goto(base + "#home");
+  assert.doesNotMatch(await text(), /Old local award/);
+});
+
+test("every tab renders", async () => {
+  for (const tab of ["home", "find", "mylist", "money", "todo", "essays"]) {
+    await page.goto(base + "#" + tab);
+    assert.ok((await text()).length > 50, tab);
+  }
+});
+
+test("money page totals", async () => {
+  await page.goto(base + "#money");
+  await page.$eval('[data-money="costs.tuition"]', e => { e.value = "20000"; e.dispatchEvent(new Event("input", { bubbles: true })); });
+  assert.match(await page.$eval("#mCost", e => e.textContent), /\$33,200/);
+});
+
+test("broken backup is refused, good backup loads", async () => {
+  await click("#settingsBtn");
+  await page.$eval("#pasteB", e => e.value = "{not json");
+  await click("#loadPaste");
+  assert.match(await page.$eval("#toast", e => e.textContent), /isn't a ScholarBuddy backup/);
+  await page.$eval("#pasteB", e => e.value = JSON.stringify({ tracked: {}, costs: { tuition: 100 }, profile: { name: "Ri", state: "TX", level: "col", grad: "2024" } }));
+  await click("#loadPaste");
+  assert.match(await text(), /Hey Ri/);
+  assert.match(await text(), /\$13,300/); // missing cost fields fall back to defaults instead of NaN
+});
+
+test("no page errors", () => assert.deepEqual(errors, []));

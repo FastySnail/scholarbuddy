@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScholarBuddy</title>
+<meta name="claude:search" content="ScholarBuddy is a free scholarship finder and tracker for students heading to any college. You answer a few questions about your state, college, major, grades and background, and it lists matching scholarships with deadlines, then lets you track applications, plan costs, keep a to-do list and save essay drafts. Friendly, colorful student app look with a cartoon buddy, like a homework planner.">
+<meta name="description" content="Find scholarships that fit you, track every application, and see how close you are to paying $0 for college. Free, no account, nothing leaves your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%23ffcf3f'/%3E%3Cpath d='M8 20 32 10l24 10-24 10z' fill='%2323213a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap top">
+    <a class="logo" href="#home" aria-label="ScholarBuddy home">
+      <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="37" r="23" fill="#ffcf3f"/><circle cx="24" cy="36" r="3.2" fill="#23213a"/><circle cx="40" cy="36" r="3.2" fill="#23213a"/><path d="M25 45q7 6 14 0" stroke="#23213a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M6 19 32 8l26 11-26 11z" fill="#23213a"/><path d="M52 21v10" stroke="#23213a" stroke-width="2.5"/><circle cx="52" cy="33" r="3" fill="#ff6f59"/></svg>
+      <span>ScholarBuddy</span>
+    </a>
+    <button class="ghost small" id="settingsBtn">Settings</button>
+  </div>
+  <nav class="wrap tabs" id="tabs" aria-label="Sections">
+    <a href="#home" data-tab="home">Home</a>
+    <a href="#find" data-tab="find">Find</a>
+    <a href="#mylist" data-tab="mylist">My list</a>
+    <a href="#money" data-tab="money">Money</a>
+    <a href="#todo" data-tab="todo">To-do</a>
+    <a href="#essays" data-tab="essays">Essays</a>
+  </nav>
+</header>
+
+<main class="wrap" id="app">
+  <noscript><p>ScholarBuddy needs JavaScript turned on.</p></noscript>
+  <p class="loading">Loading…</p>
+</main>
+
+<footer class="wrap foot">
+  <p>ScholarBuddy is free and open source. Everything you type stays in this browser, so nothing gets uploaded. Scholarship details change every year, so always check the official page before you apply.</p>
+</footer>
+
+<div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div id="modalBody"></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/scholarships.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

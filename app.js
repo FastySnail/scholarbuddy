@@ -1,0 +1,512 @@
+/* ScholarBuddy: everything runs in the browser and saves to localStorage. */
+(() => {
+"use strict";
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const app = $("#app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
+const num = v => Number(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const daysTo = d => Math.round((d - today()) / 864e5);
+const fmt = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const safe = u => /^https:\/\//i.test(u || "") ? u : "";
+const google = q => "https://www.google.com/search?q=" + encodeURIComponent(q);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+const MAJORS = window.SB_MAJORS, WHO = window.SB_WHO, STATES = window.SB_STATES;
+const STATUS = [["want","Want to apply"],["working","Working on it"],["applied","Applied"],["won","Won!"],["lost","Didn't win"],["skip","Skip it"]];
+const INCOME = [["","Not sure"],["lt30","Under $30,000"],["30-60","$30,000 to $60,000"],["60-75","$60,000 to $75,000"],["75-110","$75,000 to $110,000"],["110+","Over $110,000"]];
+const CATS = ["Everything","College","State","Federal","National","STEM & tech","Military","Easy wins","Local"];
+
+// SAT to ACT, rough concordance (lowest SAT for each ACT score)
+const SAT_ACT = [[1570,36],[1530,35],[1490,34],[1450,33],[1420,32],[1390,31],[1360,30],[1330,29],[1300,28],[1260,27],[1230,26],[1200,25],[1160,24],[1130,23],[1100,22],[1060,21],[1030,20],[990,19],[960,18],[920,17],[880,16]];
+const satToAct = s => { for (const [sat, act] of SAT_ACT) if (s >= sat) return act; return s ? 15 : 0; };
+
+// ---------- storage ----------
+const KEY = "scholarbuddy:v1";
+const blank = () => ({ profile: null, tracked: {}, custom: {}, costs: { tuition: 10000, housing: 6500, food: 4000, books: 1200, other: 1500 }, aid: { college: 0, grants: 0, work: 0 }, tasks: {}, myTasks: [], essays: {}, myEssays: [], hidden: {} });
+let S = blank();
+// merge saved data over defaults so missing or broken fields never crash the app
+function restore(x) {
+  const b = blank(), out = Object.assign(b, x);
+  for (const k of ["tracked", "custom", "tasks", "essays", "hidden"]) if (!out[k] || typeof out[k] !== "object" || Array.isArray(out[k])) out[k] = {};
+  for (const k of ["myTasks", "myEssays"]) if (!Array.isArray(out[k])) out[k] = [];
+  out.costs = Object.assign(blank().costs, typeof x.costs === "object" ? x.costs : {});
+  out.aid = Object.assign(blank().aid, typeof x.aid === "object" ? x.aid : {});
+  if (out.profile && typeof out.profile !== "object") out.profile = null;
+  return out;
+}
+let storageOk = true, storageBroken = false, raw = null;
+try { raw = localStorage.getItem(KEY); } catch (e) { storageOk = false; }
+if (raw) { try { const x = JSON.parse(raw); if (x && typeof x === "object") S = restore(x); } catch (e) { storageBroken = true; try { localStorage.setItem(KEY + ":unreadable", raw); } catch (e2) {} } }
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save. Your browser may be in private mode."); } }, 250);
+}
+function copyText(t) { return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(t) : Promise.reject(new Error("no clipboard")); }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2400); }
+
+// ---------- buddy art ----------
+const buddy = (mood = "happy") => `<svg class="buddy" viewBox="0 0 320 300" role="img" aria-label="ScholarBuddy mascot">
+<ellipse cx="160" cy="282" rx="96" ry="12" fill="var(--line)"/>
+<rect x="70" y="210" width="180" height="40" rx="10" fill="#3f8cff"/><rect x="80" y="196" width="160" height="22" rx="8" fill="#13a08f"/><rect x="76" y="182" width="168" height="20" rx="8" fill="#ff6f59"/>
+<circle cx="160" cy="128" r="78" fill="#ffcf3f"/>
+<circle cx="132" cy="122" r="9" fill="#23213a"/><circle cx="188" cy="122" r="9" fill="#23213a"/><circle cx="135" cy="119" r="3" fill="#fff"/><circle cx="191" cy="119" r="3" fill="#fff"/>
+${mood === "wow" ? `<ellipse cx="160" cy="158" rx="12" ry="15" fill="#23213a"/>` : `<path d="M134 152q26 24 52 0" stroke="#23213a" stroke-width="7" fill="none" stroke-linecap="round"/>`}
+<circle cx="116" cy="146" r="10" fill="#ff6f59" opacity=".35"/><circle cx="204" cy="146" r="10" fill="#ff6f59" opacity=".35"/>
+<path d="M62 62 160 22l98 40-98 40z" fill="#23213a"/><path d="M110 82v30q50 22 100 0V82" fill="#23213a"/>
+<path d="M240 70v52" stroke="#23213a" stroke-width="5"/><circle cx="240" cy="128" r="9" fill="#ff6f59"/>
+<path d="M232 200l18-44 12 6-14 44z" fill="#8a5cf5"/>
+</svg>`;
+const mini = `<svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="37" r="23" fill="#ffcf3f"/><circle cx="24" cy="36" r="3.2" fill="#23213a"/><circle cx="40" cy="36" r="3.2" fill="#23213a"/><path d="M25 45q7 6 14 0" stroke="#23213a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M6 19 32 8l26 11-26 11z" fill="#23213a"/></svg>`;
+
+// ---------- data + matching ----------
+function college() {
+  const p = S.profile; if (!p || !p.college) return null;
+  const name = p.college.toLowerCase();
+  return window.SB_COLLEGES.find(c => c.match.some(m => new RegExp("\\b" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(name))) || null;
+}
+function allItems() {
+  const pack = college();
+  const base = window.SB_DATA.concat(pack ? pack.items : []);
+  return base.concat(Object.values(S.custom));
+}
+function byId(id) { return allItems().find(x => x.id === id); }
+
+// next deadline date for "MM-DD" (custom items may have a full date)
+function nextDue(x) {
+  if (!x.due) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(x.due)) return parse(x.due);
+  const [m, d] = x.due.split("-").map(Number), t = today();
+  let dt = new Date(t.getFullYear(), m - 1, d);
+  if (dt < t) dt = new Date(t.getFullYear() + 1, m - 1, d);
+  return dt;
+}
+// has a high-school-only deadline already passed for this student's class?
+function missed(x) {
+  const p = S.profile; if (!p || p.level !== "hs" || !x.due || x.custom) return false;
+  if (x.lv && x.lv.includes("col")) return false;
+  const g = Number(p.grad); if (!g) return false;
+  const dt = nextDue(x), end = new Date(g, 7, 31);
+  return dt > end;
+}
+
+function match(x) {
+  const p = S.profile || {}, why = [], miss = [];
+  if (x.custom) return { ok: true, why: [["", "Added by you"]], miss };
+  if (x.lv && !x.lv.includes(p.level)) miss.push(p.level === "hs" ? "For college students" : "For high schoolers");
+  if (x.st) { if (x.st.includes(p.state)) why.push(["st", x.st.length > 1 ? "Your state qualifies" : STATES[p.state] || p.state]); else miss.push("Other states only"); }
+  if (x.mj) { const hit = x.mj.filter(m => (p.majors || []).includes(m)); if (hit.length) why.push(["mj", "Your major"]); else miss.push("Different majors"); }
+  if (x.who) { if (x.who.some(w => (p.who || []).includes(w))) why.push(["who", "Made for you"]); else miss.push("Specific groups only"); }
+  const gpa = num(p.gpa), act = num(p.act) || satToAct(num(p.sat));
+  if (x.gpa && gpa && gpa < x.gpa) miss.push("Needs a " + x.gpa.toFixed(1) + "+ GPA");
+  if (x.act && act && act < x.act) miss.push("Needs a " + x.act + "+ ACT");
+  if (x.act && act && act >= x.act) why.push(["st", "Your test score"]);
+  if (x.need) { if (p.income === "110+") miss.push("Need-based (income may be too high)"); else why.push(["need", "Based on need"]); }
+  if (x.c === "College") why.unshift(["col", "Your college"]);
+  if ((x.tag || []).includes("noessay")) why.push(["easy", "No essay"]);
+  if ((x.tag || []).includes("auto")) why.push(["easy", "Automatic"]);
+  if ((x.tag || []).includes("service")) why.push(["", "Work commitment after"]);
+  return { ok: !miss.length, why, miss };
+}
+
+// ---------- routing ----------
+const TABS = ["home","find","mylist","money","todo","essays"];
+let tab = "home";
+function route() {
+  const h = location.hash.slice(1);
+  if (!S.profile) { $("#tabs").classList.add("hide"); return renderWelcome(); }
+  $("#tabs").classList.remove("hide");
+  tab = TABS.includes(h) ? h : "home";
+  document.querySelectorAll("#tabs a").forEach(a => { if (a.dataset.tab === tab) { a.setAttribute("aria-current", "page"); a.scrollIntoView({ block: "nearest", inline: "nearest" }); } else a.removeAttribute("aria-current"); });
+  ({ home: renderHome, find: renderFind, mylist: renderList, money: renderMoney, todo: renderTodo, essays: renderEssays })[tab]();
+}
+window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
+
+// ---------- welcome / profile wizard ----------
+let step = 0, draft = null;
+function renderWelcome() {
+  if (!draft) draft = Object.assign({ name: "", level: "hs", grad: String(today().getFullYear() + (today().getMonth() >= 7 ? 1 : 0)), state: "", place: "", college: "", site: "", majors: [], gpa: "", act: "", sat: "", income: "", who: [] }, S.profile || {});
+  const stepsBar = `<div class="steps">${[0,1,2].map(i => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
+  let body = "";
+  if (step === 0) body = `
+    <h2>First, a little about you</h2>
+    <label class="f">Your first name <input type="text" id="w-name" value="${esc(draft.name)}" autocomplete="given-name"></label>
+    <div class="grid2">
+      <label class="f">Where are you right now?
+        <select id="w-level"><option value="hs" ${draft.level==="hs"?"selected":""}>In high school</option><option value="col" ${draft.level==="col"?"selected":""}>Already in college</option></select></label>
+      <label class="f">High school graduation year <input type="number" id="w-grad" value="${esc(draft.grad)}" min="2020" max="2040"></label>
+    </div>
+    <div class="grid2">
+      <label class="f">State you live in
+        <select id="w-state"><option value="">Pick one</option>${Object.entries(STATES).map(([k,v]) => `<option value="${k}" ${draft.state===k?"selected":""}>${v}</option>`).join("")}</select></label>
+      <label class="f">City or county <input type="text" id="w-place" value="${esc(draft.place)}" placeholder="For local scholarships"></label>
+    </div>`;
+  if (step === 1) body = `
+    <h2>Where are you headed?</h2>
+    <label class="f">College name <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="e.g. University of Central Missouri"></label>
+    <label class="f">College website (optional) <input type="text" id="w-site" value="${esc(draft.site)}" placeholder="e.g. ucmo.edu"></label>
+    <p class="mute small">Don't know yet? Leave it blank. You can change it any time.</p>
+    <div class="f">What do you want to study? Pick as many as you like.
+      <div class="chips" id="w-majors">${MAJORS.map(([k,v]) => `<button type="button" class="chip" data-m="${k}" aria-pressed="${draft.majors.includes(k)}">${v}</button>`).join("")}</div></div>`;
+  if (step === 2) body = `
+    <h2>Grades and money stuff</h2>
+    <p class="mute small">This stays on your device. It only decides which scholarships to show you.</p>
+    <div class="grid2">
+      <label class="f">GPA (4.0 scale) <input type="number" step="0.01" min="0" max="5" id="w-gpa" value="${esc(draft.gpa)}"></label>
+      <label class="f">ACT (best or superscore) <input type="number" min="1" max="36" id="w-act" value="${esc(draft.act)}"></label>
+      <label class="f">or SAT <input type="number" min="400" max="1600" id="w-sat" value="${esc(draft.sat)}"></label>
+    </div>
+    <label class="f">Family income per year
+      <select id="w-income">${INCOME.map(([k,v]) => `<option value="${k}" ${draft.income===k?"selected":""}>${v}</option>`).join("")}</select></label>
+    <div class="f">Anything here that fits you? (optional, it unlocks more scholarships)
+      <div class="chips" id="w-who">${WHO.map(([k,v]) => `<button type="button" class="chip" data-w="${k}" aria-pressed="${draft.who.includes(k)}">${v}</button>`).join("")}</div></div>`;
+
+  app.innerHTML = `<div class="welcome">
+    <div>${buddy(step === 2 ? "wow" : "happy")}</div>
+    <div class="stack">
+      ${S.profile ? "" : `<h1>Let's find you <span>free money</span> for college.</h1><p class="mute">Answer a few quick questions and ScholarBuddy will pull up the scholarships you can actually get, then help you keep track of all of them.</p>`}
+      <form class="card stack" id="wiz">${stepsBar}${body}
+        <div class="row">${step > 0 ? `<button type="button" class="ghost" id="w-back">Back</button>` : ""}
+        <button class="btn coral" type="submit">${step < 2 ? "Next" : S.profile ? "Save changes" : "Show my scholarships"}</button>
+        ${S.profile ? `<button type="button" class="ghost" id="w-cancel">Cancel</button>` : ""}</div>
+      </form>
+      ${S.profile || step ? "" : `<p class="mute small">Moving from another device? <button class="linkbtn" id="w-import">Load a backup file</button></p>`}
+    </div></div>`;
+}
+function grab() {
+  const v = id => { const el = $("#" + id); return el ? el.value.trim() : null; };
+  if (step === 0) Object.assign(draft, { name: v("w-name"), level: v("w-level"), grad: v("w-grad"), state: v("w-state"), place: v("w-place") });
+  if (step === 1) Object.assign(draft, { college: v("w-college"), site: v("w-site").replace(/^https?:\/\//, "").replace(/\/.*$/, "") });
+  if (step === 2) Object.assign(draft, { gpa: v("w-gpa"), act: v("w-act"), sat: v("w-sat"), income: v("w-income") });
+}
+app.addEventListener("submit", e => {
+  if (e.target.id === "wiz") {
+    e.preventDefault(); grab();
+    if (step === 0 && !draft.state) return toast("Pick your state so we can find state aid.");
+    if (step === 0 && !/^(19|20)\d\d$/.test(draft.grad)) return toast("Type your high school graduation year, like 2027.");
+    if (step < 2) { step++; renderWelcome(); window.scrollTo(0, 0); return; }
+    const first = !S.profile;
+    S.profile = draft; draft = null; step = 0; save();
+    if (first) seedTasks();
+    location.hash = first ? "#find" : "#home"; route();
+    toast(first ? "Here's what fits you!" : "Profile updated");
+  }
+  if (e.target.id === "addForm") { e.preventDefault(); addCustom(); }
+  if (e.target.id === "taskForm") { e.preventDefault(); const t = $("#tText").value.trim(), d = $("#tDate").value; if (!t) return; S.myTasks.push({ id: "m" + uid(), t, d }); save(); renderTodo(); }
+  if (e.target.id === "essayForm") { e.preventDefault(); const t = $("#eTitle").value.trim(); if (!t) return; S.myEssays.push({ id: "e" + uid(), t }); save(); renderEssays(); }
+});
+
+// ---------- home ----------
+function totals() {
+  const c = S.costs, cost = num(c.tuition) + num(c.housing) + num(c.food) + num(c.books) + num(c.other);
+  const won = Object.entries(S.tracked).filter(([, t]) => t.status === "won").reduce((s, [, t]) => s + num(t.award), 0);
+  const other = num(S.aid.college) + num(S.aid.grants) + num(S.aid.work);
+  return { cost, won, other, gap: Math.max(0, cost - won - other) };
+}
+function upcoming(limit) {
+  return Object.keys(S.tracked).map(id => [byId(id), S.tracked[id]]).filter(([x, t]) => x && x.due && ["want","working"].includes(t.status))
+    .map(([x, t]) => [x, t, nextDue(x)]).filter(([x, , dt]) => !missed(x) && daysTo(dt) >= 0).sort((a, b) => a[2] - b[2]).slice(0, limit);
+}
+function dlRow(x, dt) {
+  const n = daysTo(dt);
+  return `<div class="dl"><div class="dday ${n <= 7 ? "hot" : ""}">${n === 0 ? "!" : n}<small>${n === 0 ? "today" : n === 1 ? "day" : "days"}</small></div>
+  <div><b>${esc(x.n)}</b><div class="small mute">${fmt(dt)} · ${esc(x.a)}</div></div></div>`;
+}
+function renderHome() {
+  const p = S.profile, T = totals(), tr = Object.values(S.tracked);
+  const cnt = s => tr.filter(t => t.status === s).length;
+  const matches = allItems().filter(x => !x.custom && !S.hidden[x.id] && match(x).ok && !missed(x)).length;
+  const up = upcoming(5);
+  const pct = (v, before = 0) => T.cost ? Math.max(0, Math.min(v, T.cost - before) / T.cost * 100).toFixed(1) : 0;
+  const tips = [
+    "Local scholarships get way fewer applicants than national ones. Ask your counselor for the list.",
+    "Write 3 strong essays once, then tweak them. Most prompts ask the same things.",
+    "File the FAFSA as soon as it opens on Oct 1. Some money is first come, first served.",
+    "A few more ACT or SAT points can unlock bigger automatic awards. Check your college's chart.",
+    "Thank-you notes to donors matter. Some scholarships renew, and donors remember.",
+    "Small $500 awards add up fast, and fewer people bother applying for them."
+  ];
+  app.innerHTML = `
+  <h1>Hey${p.name ? " " + esc(p.name) : ""}!</h1>
+  <p class="mute" style="margin-top:6px">${p.college ? "Headed to " + esc(p.college) : "College: not picked yet"} · ${esc(STATES[p.state] || "")} · Class of ${esc(p.grad)}</p>
+  <div class="hello sec">
+    <div class="card meter">
+      <div class="small" style="font-weight:800">Still left to pay each year</div>
+      <div class="big">${money(T.gap)}</div>
+      <div class="pbar"><span style="width:${pct(T.won)}%;background:var(--teal)"></span><span style="width:${pct(T.other, T.won)}%;background:var(--sky)"></span></div>
+      <div class="small">${money(T.won)} from scholarships you won · ${money(T.other)} from your college and grants · out of ${money(T.cost)}</div>
+      <div class="row" style="margin-top:12px"><a class="btn teal" href="#money">Update my costs</a></div>
+    </div>
+    <div class="tiles">
+      <a class="tile t1" href="#find" style="text-decoration:none"><b>${matches}</b>matches for you</a>
+      <a class="tile t2" href="#mylist" style="text-decoration:none"><b>${tr.length}</b>on your list</a>
+      <a class="tile t3" href="#mylist" style="text-decoration:none"><b>${cnt("applied")}</b>applied</a>
+      <a class="tile t4" href="#mylist" style="text-decoration:none"><b>${cnt("won")}</b>won</a>
+    </div>
+  </div>
+  <div class="sec"><h2>Coming up</h2>
+    <div class="card">${up.length ? up.map(([x, , dt]) => dlRow(x, dt)).join("") : `<p class="empty">No deadlines yet. Add scholarships from <a href="#find">Find</a> and they'll show up here.</p>`}</div>
+  </div>
+  <div class="sec tip">${mini}<div><b>Buddy tip</b><p>${tips[today().getDate() % tips.length]}</p></div></div>`;
+}
+
+// ---------- find ----------
+let fCat = "Everything", fQ = "", fAll = false;
+function itemCard(x, mode) {
+  const m = match(x), t = S.tracked[x.id], dt = nextDue(x), n = dt ? daysTo(dt) : null, ms = missed(x), u = safe(x.u);
+  const due = x.due ? (ms ? "Missed for your class this year" : n < 0 ? `Deadline passed ${fmt(dt)}` : n === 0 ? `Due today, ${fmt(dt)}` : `Due ${fmt(dt)}${n <= 30 ? ` · ${n} day${n === 1 ? "" : "s"} left` : ""}`) : (x.dn ? "No fixed date" : "");
+  const search = x.search ? google(x.search.replace("{place}", (S.profile.place || "") + " " + (STATES[S.profile.state] || ""))) : google(x.n + " " + (x.o || "") + " scholarship");
+  return `<article class="item ${ms ? "missed" : ""}" data-id="${esc(x.id)}">
+    <div class="ihead"><div><h3>${esc(x.n)}</h3><div class="small mute">${esc(x.o || "")}</div></div><div class="amt">${esc(x.a)}</div></div>
+    <div class="due ${n !== null && n >= 0 && n <= 14 && !ms ? "soon" : ""}">${esc(due)}</div>
+    <div class="tags">${m.why.map(([k, l]) => `<span class="tag ${k}">${esc(l)}</span>`).join("")}${m.miss.map(l => `<span class="tag">${esc(l)}</span>`).join("")}</div>
+    <div class="more">
+      <p>${esc(x.d)}</p>
+      ${x.h ? `<p><b>How to apply:</b> ${esc(x.h)}</p>` : ""}
+      ${x.dn ? `<p class="small mute"><b>Deadline:</b> ${esc(x.dn)}</p>` : ""}
+      <p class="row small">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">Official page</a>` : ""}<a href="${esc(search)}" target="_blank" rel="noopener">Search for it</a></p>
+    </div>
+    ${mode === "list" ? listControls(x, t) : `<div class="row"><button class="linkbtn" data-act="more">Details</button>
+      ${t ? `<button class="ghost small tracked" data-act="untrack">On your list ✓</button>` : `<button class="btn sun small" data-act="track">+ Add to my list</button>`}</div>`}
+  </article>`;
+}
+function collegeLinks() {
+  const p = S.profile; if (!p.college) return `<div class="card"><p>Add your college in Settings and ScholarBuddy will build links to its scholarships and aid pages.</p></div>`;
+  const maj = (p.majors || []).filter(m => m !== "undecided").map(m => (MAJORS.find(x => x[0] === m) || [])[1]).filter(Boolean)[0] || "";
+  const L = [
+    ["All scholarships at " + p.college, google(p.college + " scholarships incoming freshmen")],
+    p.site ? ["Scholarship pages on " + p.site, google("site:" + p.site + " scholarships")] : null,
+    ["Automatic merit awards (GPA and test score charts)", google(p.college + " automatic merit scholarship GPA ACT chart")],
+    maj ? [maj + " department scholarships", google(p.college + " " + maj + " department scholarships")] : null,
+    ["Net price calculator (what you'd really pay)", google(p.college + " net price calculator")],
+    ["Financial aid office and deadlines", google(p.college + " financial aid priority deadline FAFSA")],
+    p.place ? ["Local scholarships near " + p.place, google("scholarships " + p.place + " " + (STATES[p.state] || "") + " high school seniors")] : null,
+    ["All " + (STATES[p.state] || "state") + " grant programs", google((STATES[p.state] || "") + " state grant scholarship program college students")]
+  ].filter(Boolean);
+  return `<details class="card collegebox"><summary><span>Dig up more at ${esc(p.college)}</span><span aria-hidden="true">+</span></summary><div class="stack"><p class="small mute">${college() ? "We have a starter pack for your college, and it's mixed into the list below. These searches dig up the rest." : "We don't have a starter pack for your college yet, so these searches pull up its scholarships. Found good ones? Add them with \"Add your own\" in My list."}</p>
+  ${L.map(([t, u]) => `<a class="ghost" style="text-decoration:none;display:flex;justify-content:space-between;gap:10px;align-items:center" href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span><span aria-hidden="true">↗</span></a>`).join("")}</div></details>`;
+}
+function findList() {
+  const q = fQ.toLowerCase();
+  return allItems().filter(x => !x.custom && !S.hidden[x.id] && (fCat === "Everything" || x.c === fCat) && (!q || [x.n, x.o, x.d, x.a].join(" ").toLowerCase().includes(q)));
+}
+function renderFind() {
+  const list = findList();
+  const good = list.filter(x => match(x).ok), rest = list.filter(x => !match(x).ok);
+  const sortFn = (a, b) => (missed(a) - missed(b)) || ((nextDue(a) || 9e15) - (nextDue(b) || 9e15));
+  good.sort(sortFn); rest.sort(sortFn);
+  const notTracked = good.filter(x => !S.tracked[x.id] && !missed(x));
+  app.innerHTML = `
+  <h1>Scholarships for you</h1>
+  <p class="mute" style="margin-top:6px">Matched to your state, college, major, grades and background. Tap <b>Add to my list</b> on the ones you'll go for.</p>
+  <div class="sec">${collegeLinks()}</div>
+  <div class="sec">
+    <div class="row"><input type="search" id="fq" placeholder="Search scholarships" value="${esc(fQ)}" style="flex:1 1 220px">
+    ${notTracked.length ? `<button class="btn sun" id="addAll">Add all ${notTracked.length} ${fCat === "Everything" && !fQ ? "" : "shown "}match${notTracked.length === 1 ? "" : "es"}</button>` : ""}</div>
+    <div class="chips scrollx" style="margin-top:12px">${CATS.map(c => `<button class="chip" data-cat="${esc(c)}" aria-pressed="${c === fCat}">${esc(c)}</button>`).join("")}</div>
+    <p class="count">${good.length - good.filter(missed).length} you can apply for${good.filter(missed).length ? ` · ${good.filter(missed).length} already closed for your class (at the bottom)` : ""}</p>
+    <div class="stack">${good.map(x => itemCard(x)).join("") || `<p class="empty">Nothing here. Try another category.</p>`}</div>
+    ${rest.length ? `<div class="groupT"><h3>Probably not for you</h3><span>${rest.length}</span></div>
+      ${fAll ? `<div class="stack">${rest.map(x => itemCard(x)).join("")}</div>` : `<button class="ghost" id="showAll">Show them anyway</button>`}` : ""}
+  </div>`;
+}
+
+// ---------- my list ----------
+let lFilter = "all";
+function listControls(x, t) {
+  t = t || {};
+  return `<div class="ctrl">
+    <select class="status s-${esc(t.status || "want")}" data-act="status" aria-label="Status">${STATUS.map(([k, v]) => `<option value="${k}" ${t.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+    ${t.status === "won" ? `<input type="text" inputmode="numeric" data-act="award" placeholder="$ per year" value="${esc(t.award || "")}" aria-label="Amount won per year">` : ""}
+    <button class="linkbtn" data-act="more">Details</button>
+    <button class="linkbtn" data-act="untrack">Remove</button>
+  </div>
+  <textarea data-act="notes" placeholder="Notes: essay prompt, login, who's writing your letter…" aria-label="Notes" style="min-height:70px">${esc(t.notes || "")}</textarea>`;
+}
+function renderList() {
+  const ids = Object.keys(S.tracked).filter(id => byId(id));
+  const cnt = k => ids.filter(id => S.tracked[id].status === k).length;
+  let list = ids.filter(id => lFilter === "all" || S.tracked[id].status === lFilter).map(byId);
+  list.sort((a, b) => ((nextDue(a) || 9e15) - (nextDue(b) || 9e15)));
+  app.innerHTML = `
+  <h1>My list</h1>
+  <p class="mute" style="margin-top:6px">Everything you're going after. Update the status as you go, and when you win one, type the amount to update your Money page.</p>
+  <div class="chips scrollx sec" style="margin-top:18px">
+    <button class="chip" data-lf="all" aria-pressed="${lFilter === "all"}">All ${ids.length}</button>
+    ${STATUS.map(([k, v]) => `<button class="chip" data-lf="${k}" aria-pressed="${lFilter === k}">${v} ${cnt(k)}</button>`).join("")}
+  </div>
+  <div class="stack" style="margin-top:16px">${list.map(x => itemCard(x, "list")).join("") || `<div class="card empty">Nothing here yet. Head to <a href="#find">Find</a> and add some.</div>`}</div>
+  <div class="sec"><h2>Add your own</h2>
+  <form class="card stack" id="addForm">
+    <p class="mute small">Found one from your counselor, a local club, or your college? Add it here.</p>
+    <div class="grid2"><label class="f">Name <input type="text" id="aN" required></label><label class="f">Who gives it <input type="text" id="aO"></label></div>
+    <div class="grid2"><label class="f">Amount <input type="text" id="aA" placeholder="$1,000"></label><label class="f">Deadline <input type="date" id="aD"></label></div>
+    <label class="f">Link <input type="url" id="aU" placeholder="https://"></label>
+    <label class="f">What do they want? <textarea id="aW" style="min-height:70px"></textarea></label>
+    <div><button class="btn coral" type="submit">Add it</button></div>
+  </form></div>`;
+}
+function addCustom() {
+  const n = $("#aN").value.trim(); if (!n) return;
+  const id = "c" + uid();
+  S.custom[id] = { id, custom: true, n, o: $("#aO").value.trim(), a: $("#aA").value.trim() || "Varies", v: num($("#aA").value), due: $("#aD").value, dn: "", u: $("#aU").value.trim(), d: $("#aW").value.trim() || "Added by you.", h: "", c: "Local" };
+  S.tracked[id] = { status: "want", added: ymd(today()) };
+  save(); renderList(); toast("Added to your list");
+}
+
+// ---------- money ----------
+function renderMoney() {
+  const T = totals(), c = S.costs, a = S.aid;
+  const row = (grp, k, label) => `<label class="mrow"><span>${label}</span><input type="text" inputmode="numeric" data-money="${grp}.${k}" value="${S[grp][k] || ""}" placeholder="0"></label>`;
+  const p = S.profile;
+  app.innerHTML = `
+  <h1>Money</h1>
+  <p class="mute" style="margin-top:6px">Put in your real numbers for one year. Your college's aid letter or net price calculator has them.${p.college ? ` <a href="${esc(google(p.college + " cost of attendance"))}" target="_blank" rel="noopener">Find ${esc(p.college)}'s costs</a>` : ""}</p>
+  <div class="money sec">
+    <div class="card"><h3>What college costs</h3>
+      ${row("costs","tuition","Tuition and fees")}${row("costs","housing","Housing")}${row("costs","food","Food / meal plan")}${row("costs","books","Books and supplies")}${row("costs","other","Travel, phone, other")}
+      <div class="mrow total"><span>Total</span><span id="mCost">${money(T.cost)}</span></div></div>
+    <div class="card"><h3>What's paying for it</h3>
+      ${row("aid","college","Scholarships from your college")}${row("aid","grants","Grants (Pell, state)")}${row("aid","work","Work-study / job")}
+      <div class="mrow"><span>Scholarships you won <span class="small mute">(from My list)</span></span><b id="mWon">${money(T.won)}</b></div>
+      <div class="mrow total"><span>Still left</span><span id="mGap" style="color:${T.gap ? "var(--coral)" : "var(--teal)"}">${money(T.gap)}</span></div></div>
+  </div>
+  <div class="sec tip">${mini}<div><b>Closing the gap</b><p>Ask your college's financial aid office whether they have "last-dollar" grants, and whether outside scholarships reduce your college aid (some colleges cut aid when you win outside money). Loans don't count here on purpose, since the goal is money you never pay back.</p></div></div>`;
+}
+
+// ---------- to-do ----------
+function seedTasks() { S.tasks = S.tasks || {}; save(); }
+function autoTasks() {
+  const p = S.profile, G = Number(p.grad) || today().getFullYear() + 1, t = today();
+  const d = (y, m, dd) => ymd(new Date(y, m - 1, dd));
+  let L;
+  if (p.level === "hs") L = [
+    ["psat", "Take the PSAT in October of junior year (National Merit)", d(G - 2, 10, 15)],
+    ["recs", "Ask 2 or 3 teachers for recommendation letters", d(G - 1, 9, 30)],
+    ["fsaid", "Make FSA IDs for you and a parent at studentaid.gov", d(G - 1, 9, 30)],
+    ["fafsa", "File the FAFSA (it opens Oct 1)", d(G - 1, 10, 31)],
+    ["essays", "Write your 3 master essays (Essays tab)", d(G - 1, 11, 1)],
+    ["counselor", "Get the local scholarship list from your counselor", d(G - 1, 12, 1)],
+    ["portal", "Fill out your college's scholarship application", d(G, 2, 1)],
+    ["state", "Check your state's FAFSA deadline (some are early)", d(G, 2, 1)],
+    ["retest", "Retake the ACT/SAT if you're close to a cutoff", d(G, 4, 1)],
+    ["compare", "Compare aid offers, and ask aid offices about any gap", d(G, 4, 15)],
+    ["transcript", "Send your final transcript to your college", d(G, 6, 30)]
+  ];
+  else { const y = t.getMonth() >= 7 ? t.getFullYear() + 1 : t.getFullYear(); L = [
+    ["fafsa", "Renew the FAFSA (opens Oct 1)", d(y - 1, 10, 31)],
+    ["dept", "Apply to your department's scholarships", d(y, 2, 15)],
+    ["portal", "Redo your college's scholarship application for next year", d(y, 3, 1)],
+    ["smart", "Look into SMART, CyberCorps and other full-ride programs for your major", d(y - 1, 11, 15)],
+    ["renew", "Check the GPA you need to keep each scholarship", d(y, 5, 15)]
+  ]; }
+  L.push(["monthly", "Enter the no-essay drawings (monthly)", ""], ["thanks", "Send thank-you notes for every award you win", ""]);
+  return L.filter(([, , dd]) => !dd || parse(dd) >= new Date(t.getFullYear() - 1, t.getMonth(), t.getDate()));
+}
+function renderTodo() {
+  const L = autoTasks().map(([id, t, d]) => ({ id: "a-" + id, t, d, auto: 1 })).concat(S.myTasks);
+  L.sort((a, b) => (a.d ? parse(a.d) : 9e15) - (b.d ? parse(b.d) : 9e15));
+  const done = L.filter(x => S.tasks[x.id]).length;
+  app.innerHTML = `
+  <h1>To-do</h1>
+  <div class="prog"><span style="width:${L.length ? done / L.length * 100 : 0}%"></span></div>
+  <p class="small mute">${done} of ${L.length} done</p>
+  <div class="card sec">${L.map(x => { const n = x.d ? daysTo(parse(x.d)) : null; return `<label class="task ${S.tasks[x.id] ? "done" : ""}">
+    <input type="checkbox" data-task="${esc(x.id)}" ${S.tasks[x.id] ? "checked" : ""}><span>${esc(x.t)}</span>
+    <span class="row" style="gap:4px"><span class="when ${n !== null && n <= 14 && !S.tasks[x.id] ? "hot" : ""}">${x.d ? (n < 0 ? "Past · " : "") + parse(x.d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Ongoing"}</span>${x.auto ? "" : `<button type="button" class="x" data-deltask="${esc(x.id)}" aria-label="Delete task">×</button>`}</span></label>`; }).join("")}</div>
+  <form class="card row sec" id="taskForm"><input type="text" id="tText" placeholder="Add a task" style="flex:2 1 220px"><input type="date" id="tDate" style="flex:1 1 150px" aria-label="Due date"><button class="btn teal" type="submit">Add</button></form>`;
+}
+
+// ---------- essays ----------
+const ESSAYS = [
+  ["why", "Why this major?", "Most STEM and major-specific scholarships ask this. Tell how you got hooked, something you made or figured out, and where you want to go with it."],
+  ["challenge", "A challenge you got through", "Common for need-based and community scholarships. Pick one real moment, what you did, and what changed."],
+  ["lead", "Leadership and helping others", "Local clubs and foundations love this. One specific example with a result beats a list of titles."],
+  ["goals", "Your goals (short)", "Keep a 100 to 150 word version you can paste into any \"tell us about yourself\" box."]
+];
+function wc(s) { s = (s || "").trim(); return s ? s.split(/\s+/).length : 0; }
+function renderEssays() {
+  const L = ESSAYS.map(([id, t, h]) => ({ id, t, h })).concat(S.myEssays.map(e => ({ id: e.id, t: e.t, h: "", mine: 1 })));
+  app.innerHTML = `
+  <h1>Essays</h1>
+  <p class="mute" style="margin-top:6px">Write each one once, then trim it to fit different prompts. Saves as you type.</p>
+  <div class="stack sec">${L.map(e => `<div class="card essay"><div class="row" style="justify-content:space-between"><h3>${esc(e.t)}</h3>${e.mine ? `<button class="x" data-delessay="${esc(e.id)}" aria-label="Delete essay">×</button>` : ""}</div>
+    ${e.h ? `<p class="small mute" style="margin-top:4px">${esc(e.h)}</p>` : ""}
+    <textarea data-essay="${esc(e.id)}" aria-label="${esc(e.t)}">${esc(S.essays[e.id] || "")}</textarea>
+    <div class="row small mute" style="justify-content:space-between;margin-top:6px"><span data-wc="${esc(e.id)}">${wc(S.essays[e.id])} words</span><button class="ghost small" data-copy="${esc(e.id)}">Copy</button></div></div>`).join("")}</div>
+  <form class="card row sec" id="essayForm"><input type="text" id="eTitle" placeholder="New essay title, e.g. Rotary club prompt" style="flex:1 1 240px"><button class="btn teal" type="submit">Add essay</button></form>`;
+}
+
+// ---------- settings + backup ----------
+let lastFocus = null;
+function openModal(html) { lastFocus = document.activeElement; $("#modalBody").innerHTML = html; $("#modal").hidden = false; const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus(); }
+function closeModal() { if ($("#modal").hidden) return; $("#modal").hidden = true; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
+$("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.dataset.close !== undefined) closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+$("#settingsBtn").addEventListener("click", () => {
+  openModal(`<h2>Settings</h2>
+  <div class="stack" style="margin-top:14px">
+    ${S.profile ? `<button class="btn sun" id="editProfile">Edit my answers</button>` : ""}
+    <div class="card stack"><b>Back up or move devices</b><p class="small mute">Everything lives in this browser. Download a backup file to keep it safe or open it on another device.</p>
+      <div class="row"><button class="ghost" id="dl">Download backup</button><button class="ghost" id="copyB">Copy backup</button>
+      <label class="ghost" style="display:inline-flex;align-items:center">Load backup<input type="file" id="ul" accept=".json,application/json" hidden></label></div>
+      <textarea id="pasteB" placeholder="Or paste a backup here" style="min-height:70px"></textarea><button class="ghost" id="loadPaste">Load pasted backup</button></div>
+    <div class="card stack"><b>Start over</b><p class="small mute">Deletes everything ScholarBuddy saved in this browser.</p><button class="ghost" id="reset" style="color:var(--coral)">Erase all my data</button></div>
+    <button class="ghost" data-close>Close</button>
+  </div>`);
+});
+function loadBackup(text) {
+  try { const x = JSON.parse(text); if (!x || typeof x !== "object" || !("tracked" in x)) throw 0; S = restore(x); save(); closeModal(); location.hash = "#home"; route(); toast("Backup loaded"); }
+  catch (e) { toast("That file isn't a ScholarBuddy backup"); }
+}
+document.addEventListener("click", e => {
+  const t = e.target, id = t.id;
+  if (id === "editProfile") { closeModal(); draft = null; step = 0; renderWelcome(); window.scrollTo(0, 0); return; }
+  if (id === "w-back") { grab(); step--; renderWelcome(); return; }
+  if (id === "w-cancel") { draft = null; step = 0; route(); return; }
+  if (id === "w-import") { $("#settingsBtn").click(); return; }
+  if (id === "dl") { const b = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "scholarbuddy-backup-" + ymd(today()) + ".json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup downloaded"); return; }
+  if (id === "copyB") { copyText(JSON.stringify(S)).then(() => toast("Copied. Paste it somewhere safe")).catch(() => { $("#pasteB").value = JSON.stringify(S); toast("Select the text in the box and copy it"); }); return; }
+  if (id === "loadPaste") { loadBackup($("#pasteB").value); return; }
+  if (id === "reset") { if (t.dataset.sure) { S = blank(); try { localStorage.removeItem(KEY); } catch (e) {} closeModal(); draft = null; step = 0; location.hash = ""; route(); return; } t.dataset.sure = 1; t.textContent = "Tap again to erase everything"; return; }
+  if (id === "addAll") { const L = findList().filter(x => match(x).ok && !missed(x) && !S.tracked[x.id]); L.forEach(x => S.tracked[x.id] = { status: "want", added: ymd(today()) }); save(); renderFind(); toast(L.length + " added to your list"); return; }
+  if (id === "showAll") { fAll = true; renderFind(); return; }
+
+  const m = t.closest("[data-m]"); if (m) { const k = m.dataset.m; draft.majors = draft.majors.includes(k) ? draft.majors.filter(x => x !== k) : draft.majors.concat(k); m.setAttribute("aria-pressed", draft.majors.includes(k)); return; }
+  const w = t.closest("[data-w]"); if (w) { const k = w.dataset.w; draft.who = draft.who.includes(k) ? draft.who.filter(x => x !== k) : draft.who.concat(k); w.setAttribute("aria-pressed", draft.who.includes(k)); return; }
+  const c = t.closest("[data-cat]"); if (c) { fCat = c.dataset.cat; renderFind(); return; }
+  const lf = t.closest("[data-lf]"); if (lf) { lFilter = lf.dataset.lf; renderList(); return; }
+  const dtk = t.closest("[data-deltask]"); if (dtk) { e.preventDefault(); S.myTasks = S.myTasks.filter(x => x.id !== dtk.dataset.deltask); save(); renderTodo(); return; }
+  const de = t.closest("[data-delessay]"); if (de) { S.myEssays = S.myEssays.filter(x => x.id !== de.dataset.delessay); delete S.essays[de.dataset.delessay]; save(); renderEssays(); return; }
+  const cp = t.closest("[data-copy]"); if (cp) { copyText(S.essays[cp.dataset.copy] || "").then(() => toast("Copied")).catch(() => { const ta = document.querySelector(`[data-essay="${CSS.escape(cp.dataset.copy)}"]`); if (ta) ta.select(); toast("Text selected. Press Ctrl+C (or Cmd+C) to copy"); }); return; }
+
+  const act = t.closest("[data-act]"); if (!act) return;
+  const card = act.closest(".item"), iid = card && card.dataset.id, a = act.dataset.act;
+  if (a === "more") { card.classList.toggle("open"); act.textContent = card.classList.contains("open") ? "Less" : "Details"; }
+  if (a === "track") { S.tracked[iid] = { status: "want", added: ymd(today()) }; save(); act.outerHTML = `<button class="ghost small tracked" data-act="untrack">On your list ✓</button>`; toast("Added to your list"); }
+  if (a === "untrack") { delete S.tracked[iid]; if (S.custom[iid]) delete S.custom[iid]; save(); tab === "mylist" ? renderList() : (act.outerHTML = `<button class="btn sun small" data-act="track">+ Add to my list</button>`); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "ul" && t.files[0]) { t.files[0].text().then(loadBackup); return; }
+  if (t.dataset.task) { S.tasks[t.dataset.task] = t.checked; save(); renderTodo(); return; }
+  if (t.dataset.act === "status") { const iid = t.closest(".item").dataset.id; S.tracked[iid].status = t.value; if (t.value === "won" && !S.tracked[iid].award) { const x = byId(iid); if (x && x.v) S.tracked[iid].award = String(x.v); } save(); renderList(); if (t.value === "won") toast("Nice! Add the amount you won so Money stays accurate"); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "fq") { fQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { const pos = t.selectionStart; renderFind(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }, 250); return; }
+  if (t.dataset.act === "notes" || t.dataset.act === "award") { const iid = t.closest(".item").dataset.id; S.tracked[iid][t.dataset.act] = t.value; save(); return; }
+  if (t.dataset.money) { const [g, k] = t.dataset.money.split("."); S[g][k] = num(t.value); save(); const T = totals(); $("#mCost").textContent = money(T.cost); $("#mWon").textContent = money(T.won); const gp = $("#mGap"); gp.textContent = money(T.gap); gp.style.color = T.gap ? "var(--coral)" : "var(--teal)"; return; }
+  if (t.dataset.essay) { S.essays[t.dataset.essay] = t.value; save(); const w = document.querySelector(`[data-wc="${CSS.escape(t.dataset.essay)}"]`); if (w) w.textContent = wc(t.value) + " words"; }
+});
+
+if (!storageOk) toast("This browser won't let ScholarBuddy save. Try turning off private mode.");
+else if (storageBroken) toast("Your saved data couldn't be read, so ScholarBuddy started fresh. Load a backup in Settings if you have one.");
+route();
+})();

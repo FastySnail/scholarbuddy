@@ -1,0 +1,25 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Check scholarship data
+        run: npm run test:data
+      - name: Click through the app in Chrome
+        run: node --test tests/e2e.test.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

@@ -1,0 +1,37 @@
+name: Add or fix a scholarship
+description: Tell us about a scholarship that's missing or has wrong details
+labels: [data]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Scholarship name
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Official link
+      description: The scholarship's own page, not an aggregator site
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: amount
+    attributes:
+      label: Amount
+      placeholder: $1,000
+  - type: input
+    id: deadline
+    attributes:
+      label: Usual deadline
+      placeholder: March 1
+  - type: textarea
+    id: who
+    attributes:
+      label: Who can apply?
+      description: State, college, major, GPA, grade level, anything else that matters
+  - type: textarea
+    id: fix
+    attributes:
+      label: If this is a fix, what's wrong right now?

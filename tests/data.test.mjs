@@ -1,0 +1,60 @@
+// Checks every scholarship entry in data/scholarships.js. Run: node --test tests/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const src = readFileSync(new URL("../data/scholarships.js", import.meta.url), "utf8");
+const window = {};
+vm.runInNewContext(src, { window });
+const { SB_DATA, SB_COLLEGES, SB_MAJORS, SB_WHO, SB_STATES } = window;
+
+const CATS = ["Federal", "National", "STEM & tech", "State", "College", "Military", "Easy wins", "Local"];
+const TAGS = ["noessay", "video", "service", "auto"];
+const majors = new Set(SB_MAJORS.map(m => m[0]));
+const who = new Set(SB_WHO.map(w => w[0]));
+const all = SB_DATA.concat(...SB_COLLEGES.map(c => c.items));
+
+test("data loads", () => {
+  assert.ok(Array.isArray(SB_DATA) && SB_DATA.length > 0);
+  assert.ok(Array.isArray(SB_COLLEGES));
+});
+
+test("ids are unique and well formed", () => {
+  const seen = new Set();
+  for (const x of all) {
+    assert.match(x.id, /^[a-z0-9-]+$/i, `bad id ${x.id}`);
+    assert.ok(!seen.has(x.id), `duplicate id ${x.id}`);
+    seen.add(x.id);
+  }
+});
+
+for (const x of all) {
+  test(`entry ${x.id}`, () => {
+    for (const k of ["n", "a", "d", "c"]) assert.ok(typeof x[k] === "string" && x[k].trim(), `${x.id}: missing ${k}`);
+    assert.ok(CATS.includes(x.c), `${x.id}: unknown category ${x.c}`);
+    assert.equal(typeof x.v, "number", `${x.id}: v must be a number`);
+    if (x.due) {
+      assert.match(x.due, /^\d{2}-\d{2}$/, `${x.id}: due must be MM-DD`);
+      const [m, d] = x.due.split("-").map(Number);
+      const dt = new Date(2025, m - 1, d);
+      assert.ok(dt.getMonth() === m - 1 && dt.getDate() === d, `${x.id}: ${x.due} is not a real date`);
+    }
+    if (x.u) assert.match(x.u, /^https:\/\//, `${x.id}: link must be https`);
+    if (!x.search) assert.ok(Array.isArray(x.lv) && x.lv.length && x.lv.every(l => l === "hs" || l === "col"), `${x.id}: lv must list hs and/or col`);
+    if (x.st) x.st.forEach(s => assert.ok(SB_STATES[s], `${x.id}: unknown state ${s}`));
+    if (x.mj) x.mj.forEach(m => assert.ok(majors.has(m), `${x.id}: unknown major ${m}`));
+    if (x.who) x.who.forEach(w => assert.ok(who.has(w), `${x.id}: unknown group ${w}`));
+    if (x.tag) x.tag.forEach(t => assert.ok(TAGS.includes(t), `${x.id}: unknown tag ${t}`));
+    if (x.gpa !== undefined) assert.ok(x.gpa > 0 && x.gpa <= 5, `${x.id}: odd gpa`);
+    if (x.act !== undefined) assert.ok(x.act >= 1 && x.act <= 36, `${x.id}: odd act`);
+  });
+}
+
+test("college packs are complete", () => {
+  for (const c of SB_COLLEGES) {
+    assert.ok(c.name && c.site, "college needs name and site");
+    assert.ok(Array.isArray(c.match) && c.match.every(m => m === m.toLowerCase()), `${c.name}: match words must be lowercase`);
+    assert.ok(c.items.every(x => x.c === "College"), `${c.name}: items must use c:"College"`);
+  }
+});

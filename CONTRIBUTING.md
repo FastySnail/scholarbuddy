@@ -1,0 +1,52 @@
+# Adding to ScholarBuddy
+
+Thanks for helping! All the scholarship info lives in **`data/scholarships.js`**.
+
+## Add a scholarship
+
+Find a similar entry in `window.SB_DATA`, copy it, and change the details. Example:
+
+```js
+{id:"my-new-one",n:"Example Scholarship",o:"Example Foundation",a:"$1,000",v:1000,due:"03-01",dn:"Usually opens in January.",u:"https://example.org/scholarship",d:"Who it's for, in plain words.",h:"How to apply.",c:"National",lv:["hs"],gpa:3.0},
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique, short, no spaces |
+| `n` / `o` | Name / who gives it |
+| `a` / `v` | Amount as text / rough dollars per year as a number (0 if unknown) |
+| `due` | Usual deadline as `"MM-DD"`. It repeats every year. Use `""` if there's no set date |
+| `dn` | Note about the deadline |
+| `u` | Official link (must start with `https://`) |
+| `d` / `h` | Who it's for / how to apply |
+| `c` | `Federal`, `National`, `STEM & tech`, `State`, `College`, `Military`, `Easy wins` or `Local` |
+| `lv` | `["hs"]` high schoolers, `["col"]` college students, or both |
+| `st` | Optional: states you must live in, like `["TX"]` |
+| `mj` | Optional: majors, using the codes in `SB_MAJORS` (like `"cs"`, `"nursing"`) |
+| `gpa`, `act` | Optional: minimums (SAT gets converted to ACT automatically) |
+| `need` | `1` if it's based on financial need |
+| `who` | Optional: only for people who picked one of these (codes in `SB_WHO`) |
+| `tag` | Optional: `"noessay"`, `"video"`, `"service"`, `"auto"` |
+
+Leave a field out and it means "anyone".
+
+## Add your college
+
+Copy the University of Central Missouri block in `window.SB_COLLEGES`, then change:
+
+- `name`: the full name
+- `match`: words people might type (lowercase), like `["ohio state","osu"]`
+- `site`: the college's domain
+- `items`: its scholarships (same format as above, with `c:"College"`)
+
+## Rules of thumb
+
+- Only add things that are free money (no loans, no "pay to apply" contests).
+- Link to the official page, not a scholarship aggregator, when you can.
+- Write like you're explaining it to a friend.
+
+## Check your work
+
+If you have Node.js, run `npm install` and then `npm run test:data`. It catches typos like a bad deadline, a duplicate `id`, an unknown major code, or a link that isn't `https`. The same check runs automatically on every pull request.
+
+Not comfortable editing code? [Open an issue](https://github.com/FastySnail/scholarbuddy/issues/new/choose) with the "Add or fix a scholarship" form and someone will add it.

@@ -3,6 +3,7 @@
 ## December 2026
 
 **New**
+- **Nicer controls, inspired by 21st.dev** (rebuilt in plain JavaScript, no React): the college picker works like a proper combobox, toasts stack and offer **Undo** for removing, deleting, "Add all" and erasing everything, Home shows a ring of how much of college is covered with numbers that count up, and marking a scholarship **Won!** throws confetti.
 - **Pick any US college:** about 5,800 colleges from the Department of Education's IPEDS directory, with direct links to each one's financial aid page and net price calculator. Rebuilt every September by a GitHub Action.
 - Starter packs for 9 more colleges: University of Missouri, Missouri S&T, Missouri State, University of Kansas, Kansas State, Iowa State, University of Arkansas, Ohio State and Arizona State.
 - **Add to my calendar:** saves your deadlines and dated to-dos as an `.ics` file with reminders a week and a day before.

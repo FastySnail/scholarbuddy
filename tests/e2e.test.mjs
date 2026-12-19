@@ -272,4 +272,13 @@ test("remove, delete and erase can all be undone", async () => {
   assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("scholarbuddy:v1")).profile), "and it's saved again");
 });
 
+test("marking a scholarship Won throws confetti and fills in the amount", async () => {
+  await page.goto(base + "#mylist");
+  await page.select(".item select[data-act=status]", "won");
+  assert.ok(await page.$(".confetti i"), "confetti appears");
+  assert.match(await page.$eval("#toast", e => e.textContent), /You won!/);
+  await new Promise(r => setTimeout(r, 1900));
+  assert.equal(await page.$(".confetti"), null, "and cleans itself up");
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

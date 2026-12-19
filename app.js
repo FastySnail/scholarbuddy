@@ -596,6 +596,23 @@ const ESSAYS = [
   ["lead", "Leadership and helping others", "Local clubs and foundations love this. One specific example with a result beats a list of titles."],
   ["goals", "Your goals (short)", "Keep a 100 to 150 word version you can paste into any \"tell us about yourself\" box."]
 ];
+// ---------- confetti ----------
+// A short burst of paper bits from (x, y) when a scholarship is marked Won.
+function confetti(x, y) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.body.animate) return;
+  const colors = ["#ffcf3f", "#ff6f59", "#13a08f", "#3f8cff", "#8a5cf5"], layer = document.createElement("div");
+  layer.className = "confetti"; layer.setAttribute("aria-hidden", "true"); document.body.append(layer);
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement("i"), angle = Math.random() * Math.PI * 2, speed = 120 + Math.random() * 220;
+    bit.style.cssText = `left:${x}px;top:${y}px;background:${colors[i % colors.length]};width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+    layer.append(bit);
+    const dx = Math.cos(angle) * speed, dy = Math.sin(angle) * speed - 160;
+    bit.animate([{ transform: "translate(0,0) rotate(0)", opacity: 1 }, { transform: `translate(${dx}px,${dy}px) rotate(${360 + Math.random() * 360}deg)`, opacity: 1, offset: .6 }, { transform: `translate(${dx * 1.2}px,${dy + 260}px) rotate(720deg)`, opacity: 0 }],
+      { duration: 1100 + Math.random() * 500, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" });
+  }
+  setTimeout(() => layer.remove(), 1800);
+}
+
 // ---------- essay helper ----------
 // Paste a scholarship's prompt on My list and ScholarBuddy points to the saved essay
 // that fits best: shared words between the prompt and the essay, plus a few theme
@@ -806,7 +823,14 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "ul" && t.files[0]) { t.files[0].text().then(loadBackup); return; }
   if (t.dataset.task) { S.tasks[t.dataset.task] = t.checked; save(); renderTodo(); return; }
-  if (t.dataset.act === "status") { const iid = t.closest(".item").dataset.id; S.tracked[iid].status = t.value; if (t.value === "won" && !S.tracked[iid].award) { const x = byId(iid); if (x && x.v) S.tracked[iid].award = String(x.v); } save(); renderList(); if (t.value === "won") toast("Nice! Add the amount you won so Money stays accurate"); }
+  if (t.dataset.act === "status") {
+    const iid = t.closest(".item").dataset.id, from = t.getBoundingClientRect(), tr = S.tracked[iid];
+    tr.status = t.value;
+    let filled = false;
+    if (t.value === "won" && !tr.award) { const x = byId(iid); if (x && x.v) { tr.award = String(x.v); filled = true; } }
+    save(); renderList();
+    if (t.value === "won") { confetti(from.left + from.width / 2, from.top + from.height / 2); toast(filled ? `You won! We filled in ${money(tr.award)} a year. Change it if yours is different` : "You won! Add the amount so Money stays accurate"); }
+  }
 });
 document.addEventListener("input", e => {
   const t = e.target;

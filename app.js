@@ -250,7 +250,7 @@ function renderHome() {
       <a class="tile t4" href="#mylist" style="text-decoration:none"><b>${cnt("won")}</b>won</a>
     </div>
   </div>
-  <div class="sec"><h2>Coming up</h2>
+  <div class="sec"><div class="row" style="justify-content:space-between"><h2>Coming up</h2>${up.length ? `<button class="ghost small" id="ics">Add to my calendar</button>` : ""}</div>
     <div class="card">${up.length ? up.map(([x, , dt]) => dlRow(x, dt)).join("") : `<p class="empty">No deadlines yet. Add scholarships from <a href="#find">Find</a> and they'll show up here.</p>`}</div>
   </div>
   <div class="sec tip">${mini}<div><b>Buddy tip</b><p>${tips[today().getDate() % tips.length]}</p></div></div>`;
@@ -337,6 +337,7 @@ function renderList() {
   app.innerHTML = `
   <h1>My list</h1>
   <p class="mute" style="margin-top:6px">Everything you're going after. Update the status as you go, and when you win one, type the amount to update your Money page.</p>
+  ${ids.length ? `<div class="row" style="margin-top:12px"><button class="ghost small" id="ics">Add deadlines to my calendar</button></div>` : ""}
   <div class="chips scrollx sec" style="margin-top:18px">
     <button class="chip" data-lf="all" aria-pressed="${lFilter === "all"}">All ${ids.length}</button>
     ${STATUS.map(([k, v]) => `<button class="chip" data-lf="${k}" aria-pressed="${lFilter === k}">${v} ${cnt(k)}</button>`).join("")}
@@ -409,8 +410,9 @@ function autoTasks() {
   L.push(["monthly", "Enter the no-essay drawings (monthly)", ""], ["thanks", "Send thank-you notes for every award you win", ""]);
   return L.filter(([, , dd]) => !dd || parse(dd) >= new Date(t.getFullYear() - 1, t.getMonth(), t.getDate()));
 }
+function todoList() { return autoTasks().map(([id, t, d]) => ({ id: "a-" + id, t, d, auto: 1 })).concat(S.myTasks); }
 function renderTodo() {
-  const L = autoTasks().map(([id, t, d]) => ({ id: "a-" + id, t, d, auto: 1 })).concat(S.myTasks);
+  const L = todoList();
   L.sort((a, b) => (a.d ? parse(a.d) : 9e15) - (b.d ? parse(b.d) : 9e15));
   const done = L.filter(x => S.tasks[x.id]).length;
   app.innerHTML = `
@@ -443,6 +445,36 @@ function renderEssays() {
   <form class="card row sec" id="essayForm"><input type="text" id="eTitle" placeholder="New essay title, e.g. Rotary club prompt" style="flex:1 1 240px"><button class="btn teal" type="submit">Add essay</button></form>`;
 }
 
+// ---------- calendar export (.ics) ----------
+// Every upcoming deadline on your list plus dated to-dos, as all-day events
+// with a reminder a week before and a day before.
+function calendarEvents() {
+  const ev = upcoming(Infinity).map(([x, , dt]) => ({ uid: "sch-" + x.id, date: dt, title: "Due: " + x.n, desc: [x.a, x.u].filter(Boolean).join("\n") }));
+  for (const t of todoList()) if (t.d && !S.tasks[t.id] && daysTo(parse(t.d)) >= 0) ev.push({ uid: "todo-" + t.id, date: parse(t.d), title: "To-do: " + t.t, desc: "" });
+  return ev;
+}
+function buildIcs(events) {
+  const text = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const day = d => ymd(d).replace(/-/g, "");
+  // lines over 75 characters must be folded onto continuation lines that start with a space
+  const fold = l => l.length <= 74 ? l : l.slice(0, 74) + "\r\n " + fold(l.slice(74));
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ScholarBuddy//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:ScholarBuddy deadlines"];
+  for (const e of events) {
+    const next = new Date(e.date.getFullYear(), e.date.getMonth(), e.date.getDate() + 1);
+    L.push("BEGIN:VEVENT", "UID:" + e.uid + "@scholarbuddy", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + day(e.date), "DTEND;VALUE=DATE:" + day(next), "SUMMARY:" + text(e.title));
+    if (e.desc) L.push("DESCRIPTION:" + text(e.desc));
+    for (const before of ["-P7D", "-P1D"]) L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + text(e.title), "TRIGGER:" + before, "END:VALARM");
+    L.push("END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.map(fold).join("\r\n") + "\r\n";
+}
+function download(name, type, body) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // ---------- settings + backup ----------
 let lastFocus = null;
 function openModal(html) { lastFocus = document.activeElement; $("#modalBody").innerHTML = html; $("#modal").hidden = false; const f = $("#modalBody").querySelector("button, input, textarea, select"); if (f) f.focus(); }
@@ -471,7 +503,8 @@ document.addEventListener("click", e => {
   if (id === "w-back") { grab(); step--; renderWelcome(); return; }
   if (id === "w-cancel") { draft = null; step = 0; route(); return; }
   if (id === "w-import") { $("#settingsBtn").click(); return; }
-  if (id === "dl") { const b = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "scholarbuddy-backup-" + ymd(today()) + ".json"; document.body.appendChild(a); a.click(); a.remove(); toast("Backup downloaded"); return; }
+  if (id === "dl") { download("scholarbuddy-backup-" + ymd(today()) + ".json", "application/json", JSON.stringify(S, null, 1)); toast("Backup downloaded"); return; }
+  if (id === "ics") { const ev = calendarEvents(); if (!ev.length) return toast("Add scholarships with deadlines to your list first"); download("scholarbuddy-deadlines.ics", "text/calendar", buildIcs(ev)); toast(ev.length + " deadline" + (ev.length === 1 ? "" : "s") + " saved. Open the file to add them to your calendar"); return; }
   if (id === "copyB") { copyText(JSON.stringify(S)).then(() => toast("Copied. Paste it somewhere safe")).catch(() => { $("#pasteB").value = JSON.stringify(S); toast("Select the text in the box and copy it"); }); return; }
   if (id === "loadPaste") { loadBackup($("#pasteB").value); return; }
   if (id === "reset") { if (t.dataset.sure) { S = blank(); try { localStorage.removeItem(KEY); } catch (e) {} closeModal(); draft = null; step = 0; location.hash = ""; route(); return; } t.dataset.sure = 1; t.textContent = "Tap again to erase everything"; return; }

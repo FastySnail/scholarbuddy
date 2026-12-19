@@ -9,6 +9,7 @@ ScholarBuddy is a free website for high school and college students. You answer 
 - **Find:** national, federal, state, military and college-specific scholarships matched to you, plus ready-made searches for your own college and town.
 - **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes.
 - **Money:** put in what college costs and what's paying for it, and see what's left.
+- **Calendar:** save every deadline on your list (plus dated to-dos) as a calendar file with reminders a week and a day before. Works with Google Calendar, Apple Calendar and Outlook.
 - **To-do:** a checklist built from your graduation year (FAFSA, recommendation letters, test retakes…), plus your own tasks.
 - **Essays:** write your main essays once and reuse them.
 - **Backup:** download your data as a file and load it on another device.

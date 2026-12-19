@@ -111,4 +111,19 @@ test("out-of-state awards are hidden from in-state students", async () => {
   assert.ok(!good.includes("Mark Twain Nonresident Scholarship"));
 });
 
+test("calendar export has one event per upcoming deadline", async () => {
+  await page.goto(base + "#find");
+  await click("[data-act=track]");
+  await page.evaluate(() => { window.__dl = []; URL.createObjectURL = b => { window.__dl.push(b); return "blob:x"; }; });
+  await page.goto(base + "#mylist");
+  await click("#ics");
+  const ics = await page.evaluate(() => window.__dl.at(-1).text());
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /END:VCALENDAR\r\n$/);
+  assert.ok((ics.match(/BEGIN:VEVENT/g) || []).length >= 1);
+  assert.match(ics, /DTSTART;VALUE=DATE:\d{8}/);
+  assert.match(ics, /TRIGGER:-P7D/);
+  assert.ok(ics.split("\r\n").every(l => l.length <= 75), "lines are folded");
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

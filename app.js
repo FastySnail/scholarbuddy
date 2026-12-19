@@ -19,6 +19,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 const MAJORS = window.SB_MAJORS, WHO = window.SB_WHO, STATES = window.SB_STATES;
 const STATUS = [["want","Want to apply"],["working","Working on it"],["applied","Applied"],["won","Won!"],["lost","Didn't win"],["skip","Skip it"]];
+const LEVELS = [["hs","In high school"],["col","In college"],["grad","In grad school (or applying)"]];
+const SCHOOLS = [["","Not sure yet"],["4yr","4-year college or university"],["cc","Community college (2-year)"],["trade","Trade or technical school"]];
+const CITIZEN = [["","Rather not say"],["citizen","U.S. citizen"],["pr","Permanent resident (green card)"],["daca","DACA, TPS or undocumented"],["intl","International student (visa)"]];
 const INCOME = [["","Not sure"],["lt30","Under $30,000"],["30-60","$30,000 to $60,000"],["60-75","$60,000 to $75,000"],["75-110","$75,000 to $110,000"],["110+","Over $110,000"]];
 const CATS = ["Everything","College","State","Federal","National","STEM & tech","Military","Easy wins","Local"];
 
@@ -98,7 +101,14 @@ function missed(x) {
 function match(x) {
   const p = S.profile || {}, why = [], miss = [];
   if (x.custom) return { ok: true, why: [["", "Added by you"]], miss };
-  if (x.lv && !x.lv.includes(p.level)) miss.push(p.level === "hs" ? "For college students" : "For high schoolers");
+  if (x.lv && !x.lv.includes(p.level)) miss.push(x.lv.length === 1 ? { hs: "For high schoolers", col: "For college students", grad: "For grad students" }[x.lv[0]] : p.level === "grad" ? "Not for grad students" : x.lv.includes("hs") ? "For high schoolers" : "For college students");
+  if (x.sch && p.sch && !x.sch.includes(p.sch)) miss.push(x.sch.includes("4yr") ? "For 4-year colleges" : "For 2-year and trade schools");
+  if (x.cit) {
+    const rule = x.cit.includes("daca") ? "For DREAMers" : x.cit.length === 1 && x.cit[0] === "citizen" ? "U.S. citizens only" : "Citizens and green card holders";
+    if (!p.cit) why.push(["", rule]);                       // we don't know, so just say what the rule is
+    else if (!x.cit.includes(p.cit)) miss.push(rule);
+    else if (p.cit === "daca") why.push(["who", "Made for you"]);
+  }
   if (x.nst && x.nst.includes(p.state)) miss.push("For out-of-state students");
   if (x.st) { if (x.st.includes(p.state)) why.push(["st", x.st.length > 1 ? "Your state qualifies" : STATES[p.state] || p.state]); else miss.push("Other states only"); }
   if (x.mj) { const hit = x.mj.filter(m => (p.majors || []).includes(m)); if (hit.length) why.push(["mj", "Your major"]); else miss.push("Different majors"); }
@@ -112,6 +122,7 @@ function match(x) {
   if ((x.tag || []).includes("noessay")) why.push(["easy", "No essay"]);
   if ((x.tag || []).includes("auto")) why.push(["easy", "Automatic"]);
   if ((x.tag || []).includes("service")) why.push(["", "Work commitment after"]);
+  if (x.renew) why.push(["renew", "Renews yearly"]);
   return { ok: !miss.length, why, miss };
 }
 
@@ -132,7 +143,7 @@ window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); })
 // ---------- welcome / profile wizard ----------
 let step = 0, draft = null;
 function renderWelcome() {
-  if (!draft) draft = Object.assign({ name: "", level: "hs", grad: String(today().getFullYear() + (today().getMonth() >= 7 ? 1 : 0)), state: "", place: "", college: "", site: "", majors: [], gpa: "", act: "", sat: "", income: "", who: [] }, S.profile || {});
+  if (!draft) draft = Object.assign({ name: "", level: "hs", sch: "", cit: "", grad: String(today().getFullYear() + (today().getMonth() >= 7 ? 1 : 0)), state: "", place: "", college: "", site: "", majors: [], gpa: "", act: "", sat: "", income: "", who: [] }, S.profile || {});
   const stepsBar = `<div class="steps">${[0,1,2].map(i => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
   let body = "";
   if (step === 0) body = `
@@ -140,7 +151,7 @@ function renderWelcome() {
     <label class="f">Your first name <input type="text" id="w-name" value="${esc(draft.name)}" autocomplete="given-name"></label>
     <div class="grid2">
       <label class="f">Where are you right now?
-        <select id="w-level"><option value="hs" ${draft.level==="hs"?"selected":""}>In high school</option><option value="col" ${draft.level==="col"?"selected":""}>Already in college</option></select></label>
+        <select id="w-level">${LEVELS.map(([k,v]) => `<option value="${k}" ${draft.level===k?"selected":""}>${v}</option>`).join("")}</select></label>
       <label class="f">High school graduation year <input type="number" id="w-grad" value="${esc(draft.grad)}" min="2020" max="2040"></label>
     </div>
     <div class="grid2">
@@ -151,6 +162,8 @@ function renderWelcome() {
   if (step === 1) body = `
     <h2>Where are you headed?</h2>
     <label class="f">College name <input type="text" id="w-college" value="${esc(draft.college)}" placeholder="e.g. University of Central Missouri"></label>
+    <label class="f">What kind of school?
+      <select id="w-sch">${SCHOOLS.map(([k,v]) => `<option value="${k}" ${draft.sch===k?"selected":""}>${v}</option>`).join("")}</select></label>
     <label class="f">College website (optional) <input type="text" id="w-site" value="${esc(draft.site)}" placeholder="e.g. ucmo.edu"></label>
     <p class="mute small">Don't know yet? Leave it blank. You can change it any time.</p>
     <div class="f">What do you want to study? Pick as many as you like.
@@ -163,6 +176,8 @@ function renderWelcome() {
       <label class="f">ACT (best or superscore) <input type="number" min="1" max="36" id="w-act" value="${esc(draft.act)}"></label>
       <label class="f">or SAT <input type="number" min="400" max="1600" id="w-sat" value="${esc(draft.sat)}"></label>
     </div>
+    <label class="f">Citizenship <span class="small mute">(some scholarships have rules about this)</span>
+      <select id="w-cit">${CITIZEN.map(([k,v]) => `<option value="${k}" ${draft.cit===k?"selected":""}>${v}</option>`).join("")}</select></label>
     <label class="f">Family income per year
       <select id="w-income">${INCOME.map(([k,v]) => `<option value="${k}" ${draft.income===k?"selected":""}>${v}</option>`).join("")}</select></label>
     <div class="f">Anything here that fits you? (optional, it unlocks more scholarships)
@@ -183,8 +198,8 @@ function renderWelcome() {
 function grab() {
   const v = id => { const el = $("#" + id); return el ? el.value.trim() : null; };
   if (step === 0) Object.assign(draft, { name: v("w-name"), level: v("w-level"), grad: v("w-grad"), state: v("w-state"), place: v("w-place") });
-  if (step === 1) Object.assign(draft, { college: v("w-college"), site: v("w-site").replace(/^https?:\/\//, "").replace(/\/.*$/, "") });
-  if (step === 2) Object.assign(draft, { gpa: v("w-gpa"), act: v("w-act"), sat: v("w-sat"), income: v("w-income") });
+  if (step === 1) Object.assign(draft, { college: v("w-college"), sch: v("w-sch"), site: v("w-site").replace(/^https?:\/\//, "").replace(/\/.*$/, "") });
+  if (step === 2) Object.assign(draft, { gpa: v("w-gpa"), act: v("w-act"), sat: v("w-sat"), income: v("w-income"), cit: v("w-cit") });
 }
 app.addEventListener("submit", e => {
   if (e.target.id === "wiz") {
@@ -262,7 +277,7 @@ let fCat = "Everything", fQ = "", fAll = false;
 function itemCard(x, mode) {
   const m = match(x), t = S.tracked[x.id], dt = nextDue(x), n = dt ? daysTo(dt) : null, ms = missed(x), u = safe(x.u);
   const due = x.due ? (ms ? "Missed for your class this year" : n < 0 ? `Deadline passed ${fmt(dt)}` : n === 0 ? `Due today, ${fmt(dt)}` : `Due ${fmt(dt)}${n <= 30 ? ` · ${n} day${n === 1 ? "" : "s"} left` : ""}`) : (x.dn ? "No fixed date" : "");
-  const search = x.search ? google(x.search.replace("{place}", (S.profile.place || "") + " " + (STATES[S.profile.state] || ""))) : google(x.n + " " + (x.o || "") + " scholarship");
+  const search = x.search ? google(x.search.replace("{place}", (S.profile.place || "") + " " + (STATES[S.profile.state] || "")).replace("{college}", S.profile.college || "")) : google(x.n + " " + (x.o || "") + " scholarship");
   return `<article class="item ${ms ? "missed" : ""}" data-id="${esc(x.id)}">
     <div class="ihead"><div><h3>${esc(x.n)}</h3><div class="small mute">${esc(x.o || "")}</div></div><div class="amt">${esc(x.a)}</div></div>
     <div class="due ${n !== null && n >= 0 && n <= 14 && !ms ? "soon" : ""}">${esc(due)}</div>

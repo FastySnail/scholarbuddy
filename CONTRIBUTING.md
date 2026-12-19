@@ -20,7 +20,10 @@ Find a similar entry in `window.SB_DATA`, copy it, and change the details. Examp
 | `u` | Official link (must start with `https://`) |
 | `d` / `h` | Who it's for / how to apply |
 | `c` | `Federal`, `National`, `STEM & tech`, `State`, `College`, `Military`, `Easy wins` or `Local` |
-| `lv` | `["hs"]` high schoolers, `["col"]` college students, or both |
+| `lv` | `["hs"]` high schoolers, `["col"]` college students, `["grad"]` grad students, or any mix |
+| `sch` | Optional: kinds of school it pays for: `"4yr"`, `"cc"` (community college), `"trade"` |
+| `cit` | Optional: citizenship it needs: `"citizen"`, `"pr"` (green card), `"daca"` (DACA/TPS/undocumented), `"intl"`. Only set this when the official page says so |
+| `renew` | `1` if you can keep it every year (shows a "Renews yearly" tag) |
 | `st` | Optional: states you must live in, like `["TX"]` |
 | `nst` | Optional: states that *can't* use it, like `["MO"]` for an out-of-state award at a Missouri college |
 | `mj` | Optional: majors, using the codes in `SB_MAJORS` (like `"cs"`, `"nursing"`) |

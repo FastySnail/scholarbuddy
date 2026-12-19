@@ -178,4 +178,22 @@ test("share link opens a read-only list somewhere else without notes", async () 
   await ctx.close();
 });
 
+test("smarter matching: citizenship, school type, grad school, renewable", async () => {
+  const set = profile => page.evaluate(p => { const s = JSON.parse(localStorage.getItem("scholarbuddy:v1")); s.profile = Object.assign({ name: "T", state: "MO", grad: "2020", majors: ["cs"], who: [] }, p); localStorage.setItem("scholarbuddy:v1", JSON.stringify(s)); }, profile);
+  const matches = async () => { await page.goto(base + "#find"); await page.reload(); return page.$$eval(".stack > .item h3", l => l.map(e => e.textContent)); };
+  await set({ level: "col", cit: "daca", sch: "cc" });
+  let m = await matches();
+  assert.ok(m.includes("TheDream.US National Scholarship"), "DACA student sees TheDream.US");
+  assert.ok(m.includes("Cooke Undergraduate Transfer Scholarship"), "community college student sees the transfer scholarship");
+  assert.ok(!m.includes("Federal Pell Grant"), "DACA student doesn't see Pell as a match");
+  await set({ level: "col", cit: "citizen", sch: "4yr" });
+  m = await matches();
+  assert.ok(m.includes("Federal Pell Grant") && !m.includes("TheDream.US National Scholarship"));
+  assert.ok(!m.includes("Cooke Undergraduate Transfer Scholarship"));
+  await set({ level: "grad", cit: "citizen" });
+  m = await matches();
+  assert.ok(m.includes("NSF Graduate Research Fellowship") && !m.includes("Federal Pell Grant"));
+  assert.match(await page.$eval("#app", e => e.innerText), /Renews yearly|Citizens and green card holders/);
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

@@ -152,3 +152,4 @@ main{padding-top:22px;padding-bottom:60px;min-height:70vh}
 .collegebox>summary::-webkit-details-marker{display:none}
 .collegebox[open]>summary{margin-bottom:12px}
 @media(max-width:520px){.tabs a{padding:9px 12px}}
+.tag.renew{background:none;box-shadow:inset 0 0 0 2px var(--teal)}

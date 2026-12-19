@@ -4,7 +4,7 @@
 
 **Find scholarships that fit you, keep track of every application, and see how close you are to paying $0 for college.**
 
-ScholarBuddy is a free website for high school and college students. You answer a few questions (your state, your college, what you want to study, your grades), and it shows the scholarships you can actually get, sorted by deadline.
+ScholarBuddy is a free website for high school, college and grad students. You answer a few questions (your state, your college and what kind of school it is, what you want to study, your grades, your citizenship), and it shows the scholarships you can actually get, sorted by deadline. Scholarships you can keep every year are marked "Renews yearly".
 
 - **Find:** national, federal, state, military and college-specific scholarships matched to you, plus ready-made searches for your own college and town.
 - **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes.

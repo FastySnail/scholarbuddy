@@ -39,7 +39,10 @@ for (const x of all) {
       assert.ok(dt.getMonth() === m - 1 && dt.getDate() === d, `${x.id}: ${x.due} is not a real date`);
     }
     if (x.u) assert.match(x.u, /^https:\/\//, `${x.id}: link must be https`);
-    if (!x.search) assert.ok(Array.isArray(x.lv) && x.lv.length && x.lv.every(l => l === "hs" || l === "col"), `${x.id}: lv must list hs and/or col`);
+    if (!x.search) assert.ok(Array.isArray(x.lv) && x.lv.length && x.lv.every(l => ["hs", "col", "grad"].includes(l)), `${x.id}: lv must list hs, col and/or grad`);
+    if (x.sch) x.sch.forEach(t => assert.ok(["4yr", "cc", "trade"].includes(t), `${x.id}: unknown school type ${t}`));
+    if (x.cit) x.cit.forEach(t => assert.ok(["citizen", "pr", "daca", "intl"].includes(t), `${x.id}: unknown citizenship ${t}`));
+    if (x.renew !== undefined) assert.equal(x.renew, 1, `${x.id}: renew should be 1 or left out`);
     if (x.st) x.st.forEach(s => assert.ok(SB_STATES[s], `${x.id}: unknown state ${s}`));
     if (x.nst) x.nst.forEach(s => assert.ok(SB_STATES[s], `${x.id}: unknown state ${s} in nst`));
     if (x.mj) x.mj.forEach(m => assert.ok(majors.has(m), `${x.id}: unknown major ${m}`));

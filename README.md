@@ -7,7 +7,7 @@
 ScholarBuddy is a free website for high school, college and grad students. You answer a few questions (your state, your college and what kind of school it is, what you want to study, your grades, your citizenship), and it shows the scholarships you can actually get, sorted by deadline. Scholarships you can keep every year are marked "Renews yearly".
 
 - **Find:** national, federal, state, military and college-specific scholarships matched to you, plus ready-made searches for your own college and town.
-- **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes.
+- **My list:** track each one as *Want to apply → Working on it → Applied → Won*, with notes and the essay prompt.
 - **Share:** send a read-only link of your list to a parent or counselor. The list rides inside the link itself, so nothing is uploaded, and notes, grades, costs and essays are left out.
 - **Money:** put in what college costs and what's paying for it, and see what's left.
 - **Calendar:** save every deadline on your list (plus dated to-dos) as a calendar file with reminders a week and a day before. Works with Google Calendar, Apple Calendar and Outlook.
@@ -31,7 +31,7 @@ This repository deploys itself to GitHub Pages every time `main` changes (see `.
 
 Share that link with anyone. Each person's data stays in their own browser.
 
-**Just want to try it on your computer?** Double-click `index.html`. It works offline too (only the fonts need internet).
+**Just want to try it on your computer?** Double-click `index.html`. Finding and tracking work right away. Installing it as an app, offline mode and share links need the online version (or `npm start`).
 
 ## For developers
 
@@ -77,6 +77,10 @@ The best way to make ScholarBuddy better is more data. See [CONTRIBUTING.md](CON
 ## Heads up
 
 Scholarship amounts and deadlines change every year. ScholarBuddy shows *usual* deadlines and repeats them yearly, so always check the official page before you apply. If something's wrong, please [open an issue](https://github.com/FastySnail/scholarbuddy/issues/new/choose) or fix it in `data/scholarships.js`.
+
+## What's changed
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

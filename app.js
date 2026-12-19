@@ -314,7 +314,8 @@ function renderHome() {
   const cnt = s => tr.filter(t => t.status === s).length;
   const matches = allItems().filter(x => !x.custom && !S.hidden[x.id] && match(x).ok && !missed(x)).length;
   const up = upcoming(5);
-  const pct = (v, before = 0) => T.cost ? Math.max(0, Math.min(v, T.cost - before) / T.cost * 100).toFixed(1) : 0;
+  const pct = (v, before = 0) => T.cost ? Math.max(0, Math.min(v, T.cost - before) / T.cost * 100) : 0;
+  const pWon = pct(T.won), pOther = pct(T.other, T.won);
   const tips = [
     "Local scholarships get way fewer applicants than national ones. Ask your counselor for the list.",
     "Write 3 strong essays once, then tweak them. Most prompts ask the same things.",
@@ -328,23 +329,49 @@ function renderHome() {
   <p class="mute" style="margin-top:6px">${p.college ? "Headed to " + esc(p.college) : "College: not picked yet"} · ${esc(STATES[p.state] || "")} · Class of ${esc(p.grad)}</p>
   <div class="hello sec">
     <div class="card meter">
-      <div class="small" style="font-weight:800">Still left to pay each year</div>
-      <div class="big">${money(T.gap)}</div>
-      <div class="pbar"><span style="width:${pct(T.won)}%;background:var(--teal)"></span><span style="width:${pct(T.other, T.won)}%;background:var(--sky)"></span></div>
-      <div class="small">${money(T.won)} from scholarships you won · ${money(T.other)} from your college and grants · out of ${money(T.cost)}</div>
+      <div class="meterTop"><div>
+        <div class="small" style="font-weight:800">Still left to pay each year</div>
+        <div class="big" data-count="${T.gap}" data-from="${T.cost}" data-money>${money(T.gap)}</div>
+      </div>${ring(pWon, pOther)}</div>
+      <div class="small"><span class="dot" style="background:var(--teal)"></span>${money(T.won)} from scholarships you won · <span class="dot" style="background:var(--sky)"></span>${money(T.other)} from your college and grants · out of ${money(T.cost)}</div>
       <div class="row" style="margin-top:12px"><a class="btn teal" href="#money">Update my costs</a></div>
     </div>
     <div class="tiles">
-      <a class="tile t1" href="#find" style="text-decoration:none"><b>${matches}</b>matches for you</a>
-      <a class="tile t2" href="#mylist" style="text-decoration:none"><b>${tr.length}</b>on your list</a>
-      <a class="tile t3" href="#mylist" style="text-decoration:none"><b>${cnt("applied")}</b>applied</a>
-      <a class="tile t4" href="#mylist" style="text-decoration:none"><b>${cnt("won")}</b>won</a>
+      <a class="tile t1" href="#find" style="text-decoration:none"><b data-count="${matches}">${matches}</b>matches for you</a>
+      <a class="tile t2" href="#mylist" style="text-decoration:none"><b data-count="${tr.length}">${tr.length}</b>on your list</a>
+      <a class="tile t3" href="#mylist" style="text-decoration:none"><b data-count="${cnt("applied")}">${cnt("applied")}</b>applied</a>
+      <a class="tile t4" href="#mylist" style="text-decoration:none"><b data-count="${cnt("won")}">${cnt("won")}</b>won</a>
     </div>
   </div>
   <div class="sec"><div class="row" style="justify-content:space-between"><h2>Coming up</h2>${up.length ? `<button class="ghost small" id="ics">Add to my calendar</button>` : ""}</div>
     <div class="card">${up.length ? up.map(([x, , dt]) => dlRow(x, dt)).join("") : `<p class="empty">No deadlines yet. Add scholarships from <a href="#find">Find</a> and they'll show up here.</p>`}</div>
   </div>
   <div class="sec tip">${mini}<div><b>Buddy tip</b><p>${tips[today().getDate() % tips.length]}</p></div></div>`;
+  animateHome();
+}
+// Ring meter: how much of a year's cost is covered, teal for scholarships you won and
+// blue for college aid and grants. Arcs grow in from zero the first time Home opens.
+function ring(pWon, pOther) {
+  const C = 2 * Math.PI * 52, total = Math.round(pWon + pOther);
+  const arc = (p, start, color) => `<circle cx="60" cy="60" r="52" fill="none" stroke="${color}" stroke-width="14" stroke-linecap="${p > 0 ? "round" : "butt"}" stroke-dasharray="0 ${C}" data-dash="${p / 100 * C} ${C}" stroke-dashoffset="${-start / 100 * C}"/>`;
+  return `<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="${total}% of your costs are covered">
+    <circle cx="60" cy="60" r="52" fill="none" stroke="var(--card)" stroke-width="14"/>
+    <g transform="rotate(-90 60 60)">${arc(pWon, 0, "var(--teal)")}${arc(pOther, pWon, "var(--sky)")}</g>
+    <text x="60" y="58" text-anchor="middle" class="ringPct">${total}%</text><text x="60" y="76" text-anchor="middle" class="ringLbl">covered</text></svg>`;
+}
+// Numbers count up (and the amount left counts down) once per visit; after that they just show.
+let homeAnimated = false;
+function animateHome() {
+  const still = homeAnimated || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  homeAnimated = true;
+  requestAnimationFrame(() => document.querySelectorAll(".ring [data-dash]").forEach(c => c.setAttribute("stroke-dasharray", c.dataset.dash)));
+  if (still) { document.querySelectorAll(".ring circle").forEach(c => c.style.transition = "none"); return; }
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const to = Number(el.dataset.count), from = Number(el.dataset.from || 0), t0 = performance.now(), ms = 900;
+    const show = v => el.textContent = el.hasAttribute("data-money") ? money(v) : Math.round(v);
+    const step = now => { const k = Math.min(1, (now - t0) / ms), ease = 1 - Math.pow(1 - k, 3); show(from + (to - from) * ease); if (k < 1) requestAnimationFrame(step); };
+    show(from); requestAnimationFrame(step);
+  });
 }
 
 // ---------- find ----------

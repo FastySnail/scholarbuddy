@@ -52,7 +52,21 @@ function save() {
   saveT = setTimeout(() => { syncReminders(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save. Your browser may be in private mode."); } }, 250);
 }
 function copyText(t) { return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(t) : Promise.reject(new Error("no clipboard")); }
-function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2400); }
+// Toasts stack at the bottom (newest last, at most 3). Pass undo to add an Undo button.
+function toast(text, undo) {
+  const box = $("#toast"), item = document.createElement("div");
+  item.className = "toast-item"; item.textContent = text;
+  if (undo) { const b = document.createElement("button"); b.type = "button"; b.textContent = "Undo"; b.onclick = () => { item.remove(); undo(); }; item.append(b); }
+  box.append(item);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  setTimeout(() => { item.classList.add("out"); setTimeout(() => item.remove(), 250); }, undo ? 6000 : 2600);
+}
+// Runs a change that the student might regret, with an Undo that puts everything back.
+function undoable(label, change) {
+  const before = JSON.stringify(S);
+  change();
+  toast(label, () => { S = restore(JSON.parse(before)); save(); if (!location.hash || location.hash === "#") location.hash = "#home"; route(); toast("Undone"); });
+}
 
 // ---------- buddy art ----------
 const buddy = (mood = "happy") => `<svg class="buddy" viewBox="0 0 320 300" role="img" aria-label="ScholarBuddy mascot">
@@ -739,8 +753,8 @@ document.addEventListener("click", e => {
   if (id === "ics") { const ev = calendarEvents(); if (!ev.length) return toast("Add scholarships with deadlines to your list first"); download("scholarbuddy-deadlines.ics", "text/calendar", buildIcs(ev)); toast(ev.length + " deadline" + (ev.length === 1 ? "" : "s") + " saved. Open the file to add them to your calendar"); return; }
   if (id === "copyB") { copyText(JSON.stringify(S)).then(() => toast("Copied. Paste it somewhere safe")).catch(() => { $("#pasteB").value = JSON.stringify(S); toast("Select the text in the box and copy it"); }); return; }
   if (id === "loadPaste") { loadBackup($("#pasteB").value); return; }
-  if (id === "reset") { if (t.dataset.sure) { S = blank(); try { localStorage.removeItem(KEY); } catch (e) {} closeModal(); draft = null; step = 0; location.hash = ""; route(); return; } t.dataset.sure = 1; t.textContent = "Tap again to erase everything"; return; }
-  if (id === "addAll") { const L = findList().filter(x => match(x).ok && !missed(x) && !S.tracked[x.id]); L.forEach(x => S.tracked[x.id] = { status: "want", added: ymd(today()) }); save(); renderFind(); toast(L.length + " added to your list"); return; }
+  if (id === "reset") { if (t.dataset.sure) { undoable("Everything erased", () => { S = blank(); try { localStorage.removeItem(KEY); } catch (e) {} closeModal(); draft = null; step = 0; location.hash = ""; route(); }); return; } t.dataset.sure = 1; t.textContent = "Tap again to erase everything"; return; }
+  if (id === "addAll") { const L = findList().filter(x => match(x).ok && !missed(x) && !S.tracked[x.id]); undoable(L.length + " added to your list", () => { L.forEach(x => S.tracked[x.id] = { status: "want", added: ymd(today()) }); save(); renderFind(); }); return; }
   if (id === "showAll") { fAll = true; renderFind(); return; }
 
   const pk = t.closest("[data-pick]"); if (pk) { pickCollege(suggestions[pk.dataset.pick]); return; }
@@ -749,8 +763,8 @@ document.addEventListener("click", e => {
   const w = t.closest("[data-w]"); if (w) { const k = w.dataset.w; draft.who = draft.who.includes(k) ? draft.who.filter(x => x !== k) : draft.who.concat(k); w.setAttribute("aria-pressed", draft.who.includes(k)); return; }
   const c = t.closest("[data-cat]"); if (c) { fCat = c.dataset.cat; renderFind(); return; }
   const lf = t.closest("[data-lf]"); if (lf) { lFilter = lf.dataset.lf; renderList(); return; }
-  const dtk = t.closest("[data-deltask]"); if (dtk) { e.preventDefault(); S.myTasks = S.myTasks.filter(x => x.id !== dtk.dataset.deltask); save(); renderTodo(); return; }
-  const de = t.closest("[data-delessay]"); if (de) { S.myEssays = S.myEssays.filter(x => x.id !== de.dataset.delessay); delete S.essays[de.dataset.delessay]; save(); renderEssays(); return; }
+  const dtk = t.closest("[data-deltask]"); if (dtk) { e.preventDefault(); undoable("Task deleted", () => { S.myTasks = S.myTasks.filter(x => x.id !== dtk.dataset.deltask); save(); renderTodo(); }); return; }
+  const de = t.closest("[data-delessay]"); if (de) { undoable("Essay deleted", () => { S.myEssays = S.myEssays.filter(x => x.id !== de.dataset.delessay); delete S.essays[de.dataset.delessay]; save(); renderEssays(); }); return; }
   const cp = t.closest("[data-copy]"); if (cp) { copyText(S.essays[cp.dataset.copy] || "").then(() => toast("Copied")).catch(() => { const ta = document.querySelector(`[data-essay="${CSS.escape(cp.dataset.copy)}"]`); if (ta) ta.select(); toast("Text selected. Press Ctrl+C (or Cmd+C) to copy"); }); return; }
 
   const ge = t.closest("[data-goessay]"); if (ge) { goEssay = ge.dataset.goessay; return; }
@@ -759,7 +773,7 @@ document.addEventListener("click", e => {
   const card = act.closest(".item"), iid = card && card.dataset.id, a = act.dataset.act;
   if (a === "more") { card.classList.toggle("open"); act.textContent = card.classList.contains("open") ? "Less" : "Details"; }
   if (a === "track") { S.tracked[iid] = { status: "want", added: ymd(today()) }; save(); act.outerHTML = `<button class="ghost small tracked" data-act="untrack">On your list ✓</button>`; toast("Added to your list"); }
-  if (a === "untrack") { delete S.tracked[iid]; if (S.custom[iid]) delete S.custom[iid]; save(); tab === "mylist" ? renderList() : (act.outerHTML = `<button class="btn sun small" data-act="track">+ Add to my list</button>`); }
+  if (a === "untrack") undoable("Removed from your list", () => { delete S.tracked[iid]; if (S.custom[iid]) delete S.custom[iid]; save(); tab === "mylist" ? renderList() : (act.outerHTML = `<button class="btn sun small" data-act="track">+ Add to my list</button>`); });
 });
 document.addEventListener("change", e => {
   const t = e.target;

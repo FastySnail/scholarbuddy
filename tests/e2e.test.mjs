@@ -253,4 +253,23 @@ test("picking a college with a starter pack uses its id, not a look-alike name",
   assert.doesNotMatch(await page.$eval("#app", e => e.innerText), /Red & Black Scholarship/, "North Central Missouri College doesn't get UCM's pack");
 });
 
+test("remove, delete and erase can all be undone", async () => {
+  await page.goto(base + "#mylist");
+  const before = await page.$$eval("#app .item", l => l.length);
+  await click(".item [data-act=untrack]");
+  assert.equal(await page.$$eval("#app .item", l => l.length), before - 1);
+  await page.click(".toast-item:last-child button");
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(await page.$$eval("#app .item", l => l.length), before, "Undo brings it back");
+  await click("#settingsBtn");
+  await page.$eval("#reset", e => e.click()); // toasts from earlier steps may sit over the button
+  await page.$eval("#reset", e => e.click());
+  assert.match(await page.$eval("#app", e => e.innerText), /Let's find you/);
+  await page.$eval(".toast-item:last-child button", e => e.click());
+  await new Promise(r => setTimeout(r, 50));
+  assert.match(await page.$eval("#app", e => e.innerText), /Hey /, "Undo restores everything after erasing");
+  await new Promise(r => setTimeout(r, 400));
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("scholarbuddy:v1")).profile), "and it's saved again");
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

@@ -1,0 +1,34 @@
+name: Update college list
+
+# Rebuilds data/colleges.json (every US college, with its financial aid and net
+# price calculator links) from the Department of Education's IPEDS data.
+# New IPEDS directory data comes out each year, so this runs every September 15.
+# Run it any time from the Actions tab with "Run workflow".
+
+on:
+  schedule:
+    - cron: "0 15 15 9 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run build-colleges
+      - name: Commit if the list changed
+        run: |
+          if git diff --quiet -- data/colleges.json && git ls-files --error-unmatch data/colleges.json >/dev/null 2>&1; then
+            echo "No changes"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898900+github-actions[bot]@users.noreply.github.com"
+          git add data/colleges.json
+          git commit -m "Update college list from IPEDS"
+          git push

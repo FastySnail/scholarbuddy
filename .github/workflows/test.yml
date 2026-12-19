@@ -20,7 +20,7 @@ jobs:
       - name: Check scholarship data
         run: npm run test:data
       - name: Test the link checker
-        run: node --test tests/check-links.test.mjs
+        run: node --test tests/check-links.test.mjs tests/build-colleges.test.mjs
       - name: Click through the app in Chrome
         run: node --test tests/e2e.test.mjs
         env:

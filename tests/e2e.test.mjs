@@ -156,4 +156,26 @@ test("turning on reminders saves upcoming deadlines for the worker", async () =>
   await click("[data-close]");
 });
 
+test("share link opens a read-only list somewhere else without notes", async () => {
+  await page.goto(base + "#mylist");
+  await page.$eval("textarea[data-act=notes]", e => { e.value = "my password is hunter2"; e.dispatchEvent(new Event("input", { bubbles: true })); });
+  await click("#share");
+  await page.waitForSelector("#shareL");
+  const link = await page.$eval("#shareL", e => e.value);
+  assert.match(link, /#share=[A-Za-z0-9_-]+$/);
+  await click("[data-close]");
+  const ctx = await browser.createBrowserContext();
+  const other = await ctx.newPage();
+  await other.goto(link);
+  await other.waitForSelector("#app h1");
+  const t = await other.$eval("#app", e => e.innerText);
+  assert.match(t, /Mo's scholarship list/);
+  assert.doesNotMatch(t, /hunter2/);
+  assert.equal(await other.evaluate(() => localStorage.getItem("scholarbuddy:v1")), null, "viewing doesn't save anything");
+  await other.goto(base + "#share=broken");
+  await other.reload();
+  await other.waitForFunction(() => /didn't work/.test(document.querySelector("#app").innerText));
+  await ctx.close();
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

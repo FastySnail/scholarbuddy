@@ -120,6 +120,7 @@ const TABS = ["home","find","mylist","money","todo","essays"];
 let tab = "home";
 function route() {
   const h = location.hash.slice(1);
+  if (h.startsWith("share=")) { $("#tabs").classList.add("hide"); return renderShared(h.slice(6)); }
   if (!S.profile) { $("#tabs").classList.add("hide"); return renderWelcome(); }
   $("#tabs").classList.remove("hide");
   tab = TABS.includes(h) ? h : "home";
@@ -337,7 +338,7 @@ function renderList() {
   app.innerHTML = `
   <h1>My list</h1>
   <p class="mute" style="margin-top:6px">Everything you're going after. Update the status as you go, and when you win one, type the amount to update your Money page.</p>
-  ${ids.length ? `<div class="row" style="margin-top:12px"><button class="ghost small" id="ics">Add deadlines to my calendar</button></div>` : ""}
+  ${ids.length ? `<div class="row" style="margin-top:12px"><button class="ghost small" id="ics">Add deadlines to my calendar</button><button class="ghost small" id="share">Share my list</button></div>` : ""}
   <div class="chips scrollx sec" style="margin-top:18px">
     <button class="chip" data-lf="all" aria-pressed="${lFilter === "all"}">All ${ids.length}</button>
     ${STATUS.map(([k, v]) => `<button class="chip" data-lf="${k}" aria-pressed="${lFilter === k}">${v} ${cnt(k)}</button>`).join("")}
@@ -359,6 +360,48 @@ function addCustom() {
   S.custom[id] = { id, custom: true, n, o: $("#aO").value.trim(), a: $("#aA").value.trim() || "Varies", v: num($("#aA").value), due: $("#aD").value, dn: "", u: $("#aU").value.trim(), d: $("#aW").value.trim() || "Added by you.", h: "", c: "Local" };
   S.tracked[id] = { status: "want", added: ymd(today()) };
   save(); renderList(); toast("Added to your list");
+}
+
+// ---------- read-only share link ----------
+// The whole list rides in the link itself (after the #), compressed, so nothing is
+// uploaded anywhere. Notes, grades, money and essays are never included.
+const b64url = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function squeeze(text, way) {
+  const stream = new Blob([text]).stream().pipeThrough(way === "in" ? new CompressionStream("deflate-raw") : new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function shareData() {
+  const p = S.profile, i = [], x = [];
+  for (const [id, t] of Object.entries(S.tracked)) {
+    if (t.status === "skip") continue;
+    const c = S.custom[id];
+    if (c) x.push([c.n, c.a, c.due, safe(c.u), t.status, t.award || ""]);
+    else if (byId(id)) i.push([id, t.status, t.award || ""]);
+  }
+  return { v: 1, n: p.name || "", c: p.college || "", i, x };
+}
+async function shareLink() {
+  const bytes = await squeeze(JSON.stringify(shareData()), "in");
+  return location.href.split("#")[0] + "#share=" + b64url(bytes);
+}
+function anyItem(id) { return window.SB_DATA.concat(...window.SB_COLLEGES.map(c => c.items)).find(x => x.id === id); }
+async function renderShared(code) {
+  let d;
+  try { d = JSON.parse(new TextDecoder().decode(await squeeze(unb64url(code), "out"))); if (!d || d.v !== 1 || !Array.isArray(d.i) || !Array.isArray(d.x)) throw 0; }
+  catch (e) { app.innerHTML = `<h1>That link didn't work</h1><p class="mute">It may have been cut off when it was copied. Ask for the link again.</p><p><a class="btn sun" href="#home">Go to ScholarBuddy</a></p>`; return; }
+  const label = Object.fromEntries(STATUS);
+  const rows = d.i.map(([id, st, aw]) => { const x = anyItem(String(id)); return x && { n: x.n, a: x.a, dt: nextDue(x), u: safe(x.u), st, aw }; }).filter(Boolean)
+    .concat(d.x.map(([n, a, due, u, st, aw]) => ({ n, a, dt: /^\d{4}-\d{2}-\d{2}$/.test(due || "") ? parse(due) : null, u: safe(u), st, aw })));
+  rows.sort((a, b) => (a.dt || 9e15) - (b.dt || 9e15));
+  const won = rows.filter(r => r.st === "won").reduce((s, r) => s + num(r.aw), 0);
+  app.innerHTML = `
+  <p class="small mute">Read-only view. Nothing here changes your own ScholarBuddy.</p>
+  <h1>${d.n ? esc(d.n) + "'s" : "A"} scholarship list</h1>
+  <p class="mute" style="margin-top:6px">${d.c ? "Headed to " + esc(d.c) + " · " : ""}${rows.length} scholarship${rows.length === 1 ? "" : "s"} · ${rows.filter(r => r.st === "applied").length} applied · ${rows.filter(r => r.st === "won").length} won${won ? " (" + money(won) + " a year)" : ""}</p>
+  <div class="card sec">${rows.map(r => `<div class="dl" style="grid-template-columns:minmax(0,1fr) auto">
+    <div><b>${r.u ? `<a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.n)}</a>` : esc(r.n)}</b><div class="small mute">${r.dt ? (daysTo(r.dt) < 0 ? "Was due " : "Due ") + fmt(r.dt) : "No fixed date"} · ${esc(r.a)}${r.st === "won" && r.aw ? " · won " + money(r.aw) : ""}</div></div><span class="tag ${r.st === "won" ? "col" : ""}">${esc(label[r.st] || r.st)}</span></div>`).join("") || `<p class="empty">This list is empty.</p>`}</div>
+  <p class="sec"><a class="btn sun" href="#home">${S.profile ? "Back to my ScholarBuddy" : "Find my own scholarships"}</a></p>`;
 }
 
 // ---------- money ----------
@@ -556,6 +599,12 @@ document.addEventListener("click", e => {
   if (id === "install" && installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; closeModal(); }); return; }
   if (id === "remOn") { turnOnReminders(); return; }
   if (id === "remOff") { S.reminders = false; save(); window.caches?.delete("sb-reminders"); navigator.serviceWorker?.ready.then(r => r.periodicSync?.unregister("deadlines")).catch(() => {}); toast("Reminders off"); $("#settingsBtn").click(); return; }
+  if (id === "share") { shareLink().then(link => openModal(`<h2>Share your list</h2>
+    <p class="mute small" style="margin-top:8px">Anyone with this link can see your scholarships, their status and deadlines. It does <b>not</b> include your notes, grades, college costs or essays (amounts you won are included). The link is a snapshot, so send a new one after you make changes.${location.protocol === "file:" ? " This copy of ScholarBuddy is running from a file on your computer, so the link only works here. Share from the online version instead." : ""}</p>
+    <textarea id="shareL" readonly style="min-height:90px;margin-top:12px">${esc(link)}</textarea>
+    <div class="row" style="margin-top:12px"><button class="btn sun" id="copyShare">Copy link</button>${navigator.share ? `<button class="ghost" id="sendShare">Send…</button>` : ""}<button class="ghost" data-close>Close</button></div>`)).catch(() => toast("This browser is too old to make share links")); return; }
+  if (id === "copyShare") { const l = $("#shareL").value; copyText(l).then(() => toast("Link copied")).catch(() => { $("#shareL").select(); toast("Link selected. Press Ctrl+C (or Cmd+C) to copy"); }); return; }
+  if (id === "sendShare") { navigator.share({ title: "My scholarship list", url: $("#shareL").value }).catch(() => {}); return; }
   if (id === "ics") { const ev = calendarEvents(); if (!ev.length) return toast("Add scholarships with deadlines to your list first"); download("scholarbuddy-deadlines.ics", "text/calendar", buildIcs(ev)); toast(ev.length + " deadline" + (ev.length === 1 ? "" : "s") + " saved. Open the file to add them to your calendar"); return; }
   if (id === "copyB") { copyText(JSON.stringify(S)).then(() => toast("Copied. Paste it somewhere safe")).catch(() => { $("#pasteB").value = JSON.stringify(S); toast("Select the text in the box and copy it"); }); return; }
   if (id === "loadPaste") { loadBackup($("#pasteB").value); return; }

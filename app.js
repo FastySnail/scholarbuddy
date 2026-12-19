@@ -68,8 +68,7 @@ const mini = `<svg width="46" height="46" viewBox="0 0 64 64" aria-hidden="true"
 // ---------- data + matching ----------
 function college() {
   const p = S.profile; if (!p || !p.college) return null;
-  const name = p.college.toLowerCase();
-  return window.SB_COLLEGES.find(c => c.match.some(m => new RegExp("\\b" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(name))) || null;
+  return window.SB_findCollege(p.college);
 }
 function allItems() {
   const pack = college();
@@ -100,6 +99,7 @@ function match(x) {
   const p = S.profile || {}, why = [], miss = [];
   if (x.custom) return { ok: true, why: [["", "Added by you"]], miss };
   if (x.lv && !x.lv.includes(p.level)) miss.push(p.level === "hs" ? "For college students" : "For high schoolers");
+  if (x.nst && x.nst.includes(p.state)) miss.push("For out-of-state students");
   if (x.st) { if (x.st.includes(p.state)) why.push(["st", x.st.length > 1 ? "Your state qualifies" : STATES[p.state] || p.state]); else miss.push("Other states only"); }
   if (x.mj) { const hit = x.mj.filter(m => (p.majors || []).includes(m)); if (hit.length) why.push(["mj", "Your major"]); else miss.push("Different majors"); }
   if (x.who) { if (x.who.some(w => (p.who || []).includes(w))) why.push(["who", "Made for you"]); else miss.push("Specific groups only"); }

@@ -101,4 +101,14 @@ test("broken backup is refused, good backup loads", async () => {
   assert.match(await text(), /\$13,300/); // missing cost fields fall back to defaults instead of NaN
 });
 
+
+test("out-of-state awards are hidden from in-state students", async () => {
+  // profile from the backup test above lives in Texas; switch to Missouri at Mizzou
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("scholarbuddy:v1")); s.profile = { name: "Mo", state: "MO", level: "hs", grad: String(new Date().getFullYear() + 1), college: "University of Missouri", majors: [], who: [] }; localStorage.setItem("scholarbuddy:v1", JSON.stringify(s)); });
+  await page.goto(base + "#find"); await page.reload();
+  const good = await page.$$eval(".stack > .item h3", l => l.map(e => e.textContent));
+  assert.ok(good.includes("Mizzou merit scholarships (Missouri residents)"));
+  assert.ok(!good.includes("Mark Twain Nonresident Scholarship"));
+});
+
 test("no page errors", () => assert.deepEqual(errors, []));

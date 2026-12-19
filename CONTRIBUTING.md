@@ -22,6 +22,7 @@ Find a similar entry in `window.SB_DATA`, copy it, and change the details. Examp
 | `c` | `Federal`, `National`, `STEM & tech`, `State`, `College`, `Military`, `Easy wins` or `Local` |
 | `lv` | `["hs"]` high schoolers, `["col"]` college students, or both |
 | `st` | Optional: states you must live in, like `["TX"]` |
+| `nst` | Optional: states that *can't* use it, like `["MO"]` for an out-of-state award at a Missouri college |
 | `mj` | Optional: majors, using the codes in `SB_MAJORS` (like `"cs"`, `"nursing"`) |
 | `gpa`, `act` | Optional: minimums (SAT gets converted to ACT automatically) |
 | `need` | `1` if it's based on financial need |
@@ -35,9 +36,12 @@ Leave a field out and it means "anyone".
 Copy the University of Central Missouri block in `window.SB_COLLEGES`, then change:
 
 - `name`: the full name
-- `match`: words people might type (lowercase), like `["ohio state","osu"]`
+- `match`: words people might type (lowercase), like `["ohio state"]`. Avoid short codes that other colleges share ("osu" is also Oklahoma State and Oregon State)
+- `skip` (optional): words that mean it's a *different* college, like `["southeast"]` so "Southeast Missouri State" doesn't get the Missouri State pack
 - `site`: the college's domain
 - `items`: its scholarships (same format as above, with `c:"College"`)
+
+Then add a line to the "college names find the right pack" test in `tests/data.test.mjs`, and run `npm run test:data`.
 
 ## Rules of thumb
 

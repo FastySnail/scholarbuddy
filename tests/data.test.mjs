@@ -7,7 +7,7 @@ import vm from "node:vm";
 const src = readFileSync(new URL("../data/scholarships.js", import.meta.url), "utf8");
 const window = {};
 vm.runInNewContext(src, { window });
-const { SB_DATA, SB_COLLEGES, SB_MAJORS, SB_WHO, SB_STATES } = window;
+const { SB_DATA, SB_COLLEGES, SB_MAJORS, SB_WHO, SB_STATES, SB_findCollege } = window;
 
 const CATS = ["Federal", "National", "STEM & tech", "State", "College", "Military", "Easy wins", "Local"];
 const TAGS = ["noessay", "video", "service", "auto"];
@@ -43,6 +43,7 @@ for (const x of all) {
     if (x.u) assert.match(x.u, /^https:\/\//, `${x.id}: link must be https`);
     if (!x.search) assert.ok(Array.isArray(x.lv) && x.lv.length && x.lv.every(l => l === "hs" || l === "col"), `${x.id}: lv must list hs and/or col`);
     if (x.st) x.st.forEach(s => assert.ok(SB_STATES[s], `${x.id}: unknown state ${s}`));
+    if (x.nst) x.nst.forEach(s => assert.ok(SB_STATES[s], `${x.id}: unknown state ${s} in nst`));
     if (x.mj) x.mj.forEach(m => assert.ok(majors.has(m), `${x.id}: unknown major ${m}`));
     if (x.who) x.who.forEach(w => assert.ok(who.has(w), `${x.id}: unknown group ${w}`));
     if (x.tag) x.tag.forEach(t => assert.ok(TAGS.includes(t), `${x.id}: unknown tag ${t}`));
@@ -55,6 +56,29 @@ test("college packs are complete", () => {
   for (const c of SB_COLLEGES) {
     assert.ok(c.name && c.site, "college needs name and site");
     assert.ok(Array.isArray(c.match) && c.match.every(m => m === m.toLowerCase()), `${c.name}: match words must be lowercase`);
+    assert.ok((c.skip || []).every(m => m === m.toLowerCase()), `${c.name}: skip words must be lowercase`);
+    assert.equal(SB_findCollege(c.name), c, `${c.name}: its own name should find its pack`);
     assert.ok(c.items.every(x => x.c === "College"), `${c.name}: items must use c:"College"`);
   }
+});
+
+test("college names find the right pack", () => {
+  const cases = {
+    "University of Central Missouri": "University of Central Missouri",
+    "UCM": "University of Central Missouri",
+    "University of Missouri": "University of Missouri (Mizzou)",
+    "Mizzou": "University of Missouri (Mizzou)",
+    "University of Missouri-Kansas City": null,
+    "Missouri State University": "Missouri State University",
+    "Southeast Missouri State University": null,
+    "Missouri S&T": "Missouri University of Science and Technology",
+    "University of Kansas": "University of Kansas",
+    "Kansas State University": "Kansas State University",
+    "Arkansas State University": null,
+    "University of Arkansas": "University of Arkansas",
+    "University of Arkansas at Little Rock": null,
+    "Ohio State": "The Ohio State University",
+    "Harvard": null
+  };
+  for (const [typed, want] of Object.entries(cases)) assert.equal(SB_findCollege(typed)?.name ?? null, want, typed);
 });

@@ -55,6 +55,10 @@ The browser test uses your installed Chrome. If it lives somewhere unusual, set 
 | `tests/` | Data checks and a browser click-through test |
 | `.github/` | Tests, Pages deploy, issue templates |
 
+## Colleges with a starter pack
+
+University of Central Missouri, University of Missouri, Missouri S&T, Missouri State, University of Kansas, Kansas State, Iowa State, University of Arkansas, Ohio State and Arizona State. Any other college still gets ready-made search links. Adding yours takes about 15 minutes.
+
 ## Add scholarships or your college
 
 The best way to make ScholarBuddy better is more data. See [CONTRIBUTING.md](CONTRIBUTING.md). Adding a scholarship is copying one line and changing the words.
